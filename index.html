@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#141619" media="(prefers-color-scheme: dark)">
+<meta name="description" content="서울 25개 구·경기남부 아파트 주간 흐름(한국부동산원·국토부 공개 통계)">
+<title>서울·경기남부 아파트 흐름</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main class="pub panel on phone">
+  <p class="kicker" id="kicker">불러오는 중</p>
+  <h2 class="title" id="title">&nbsp;</h2>
+  <div class="tiles" id="tiles"></div>
+  <div class="rateline" id="rates"></div>
+  <div class="sec">이번 주 변동</div>
+  <div class="seg" id="area"><button data-a="" class="on">전체</button><button data-a="서울">서울 25</button><button data-a="경기남부">경기남부 6</button></div>
+  <div class="seg small" id="view"><button data-v="grp" class="on">묶음별</button><button data-v="gu">구별</button></div>
+  <div id="list" class="rlist"></div>
+  <div id="trend" class="htrend"></div>
+  <p class="foot" id="foot"></p>
+</main>
+<script src="app.js"></script>
+</body>
+</html>
