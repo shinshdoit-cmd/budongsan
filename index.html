@@ -21,8 +21,6 @@
   #lock button { font: inherit; font-size: 16px; font-weight: 700; padding: 14px; border: 0; border-radius: 14px; background: #257de0; color: #fff; cursor: pointer; }
   #lock button:disabled { opacity: .6; }
   #lock .err { color: #e42939; min-height: 20px; }
-  #robar { position: sticky; top: 0; z-index: 50; display: flex; gap: 8px; align-items: center; justify-content: space-between; padding: 6px 14px; font-size: 12px; background: light-dark(#fff4d6, #3a2f12); color: light-dark(#7a4f00, #f2b84b); }
-  #robar button { white-space: nowrap; flex: none; font: inherit; font-size: 12px; border: 0; background: none; color: inherit; text-decoration: underline; cursor: pointer; padding: 4px; }
 </style>
 </head>
 <body>
@@ -98,9 +96,7 @@
     window.addEventListener('unhandledrejection', (e) => { if (e.reason?.message === 'read-only') e.preventDefault(); });
     document.getElementById('lock').remove();
     const st = document.createElement('style'); st.textContent = S.css; document.head.appendChild(st);
-    const when = new Date(S.generatedAt).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
-    document.body.innerHTML = `<div id="robar"><span>보기 전용 · ${when} 자료 · ★·예산 바꾸기는 테일스케일에서</span><button id="relock">잠그기</button></div>` + S.html;
-    document.getElementById('relock').onclick = () => { localStorage.removeItem(STORE); sessionStorage.removeItem(STORE); location.reload(); };
+    document.body.innerHTML = S.html;
     const s = document.createElement('script'); s.type = 'module'; s.textContent = S.js; document.body.appendChild(s);
   }
 
