@@ -3,26 +3,126 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
 <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#141619" media="(prefers-color-scheme: dark)">
-<meta name="description" content="서울 25개 구·경기남부 아파트 주간 흐름(한국부동산원·국토부 공개 통계)">
-<title>서울·경기남부 아파트 흐름</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>부동산 브리핑</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
-<link rel="stylesheet" href="style.css">
+<style id="lockcss">
+  :root { color-scheme: light dark; }
+  #lock { min-height: 100dvh; display: grid; place-items: center; padding: 24px; font-family: 'Pretendard Variable', system-ui, sans-serif; background: light-dark(#fff, #141619); color: light-dark(#191f28, #eceef1); }
+  #lock form { width: 100%; max-width: 340px; display: flex; flex-direction: column; gap: 12px; }
+  #lock h1 { font-size: 24px; margin: 0 0 4px; }
+  #lock p { margin: 0; font-size: 14px; color: light-dark(#6b7684, #9aa3ad); line-height: 1.5; }
+  #lock input[type=password] { font: inherit; font-size: 17px; padding: 14px 16px; border-radius: 14px; border: 1.5px solid light-dark(#e5e8eb, #2a2e34); background: light-dark(#f5f6f8, #1f2227); color: inherit; }
+  #lock input[type=password]:focus { outline: none; border-color: #257de0; }
+  #lock label { display: flex; align-items: center; gap: 8px; font-size: 14px; color: light-dark(#6b7684, #9aa3ad); }
+  #lock button { font: inherit; font-size: 16px; font-weight: 700; padding: 14px; border: 0; border-radius: 14px; background: #257de0; color: #fff; cursor: pointer; }
+  #lock button:disabled { opacity: .6; }
+  #lock .err { color: #e42939; min-height: 20px; }
+  #robar { position: sticky; top: 0; z-index: 50; display: flex; gap: 8px; align-items: center; justify-content: space-between; padding: 6px 14px; font-size: 12px; background: light-dark(#fff4d6, #3a2f12); color: light-dark(#7a4f00, #f2b84b); }
+  #robar button { font: inherit; font-size: 12px; border: 0; background: none; color: inherit; text-decoration: underline; cursor: pointer; padding: 4px; }
+</style>
 </head>
 <body>
-<main class="pub panel on phone">
-  <p class="kicker" id="kicker">불러오는 중</p>
-  <h2 class="title" id="title">&nbsp;</h2>
-  <div class="tiles" id="tiles"></div>
-  <div class="rateline" id="rates"></div>
-  <div class="sec">이번 주 변동</div>
-  <div class="seg" id="area"><button data-a="" class="on">전체</button><button data-a="서울">서울 25</button><button data-a="경기남부">경기남부 6</button></div>
-  <div class="seg small" id="view"><button data-v="grp" class="on">묶음별</button><button data-v="gu">구별</button></div>
-  <div id="list" class="rlist"></div>
-  <div id="trend" class="htrend"></div>
-  <p class="foot" id="foot"></p>
-</main>
-<script src="app.js"></script>
+<div id="lock">
+  <form id="lf" autocomplete="on">
+    <h1>부동산 브리핑</h1>
+    <p>비밀번호를 넣으면 열려요. 매일 아침 새 자료로 바뀌어요.</p>
+    <input type="text" name="username" value="budongsan" autocomplete="username" hidden>
+    <input type="password" id="pw" autocomplete="current-password" placeholder="비밀번호" required>
+    <label><input type="checkbox" id="remember" checked> 이 기기에서 기억하기</label>
+    <button id="go">열기</button>
+    <p class="err" id="err"></p>
+  </form>
+</div>
+<script>
+(() => {
+  const b64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+  const tob64 = (u) => btoa(String.fromCharCode(...u));
+  const STORE = 'budongsan-key';
+  let RAW = null;
+  async function derive(pw, meta) {
+    const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(pw), 'PBKDF2', false, ['deriveBits']);
+    return new Uint8Array(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: b64(meta.salt), iterations: meta.iter }, base, 256));
+  }
+  async function unseal(raw, buf) {
+    const k = await crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['decrypt']);
+    const u = new Uint8Array(buf);
+    const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: u.slice(0, 12) }, k, u.slice(12));
+    const txt = await new Response(new Blob([pt]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
+    return JSON.parse(txt);
+  }
+  const bin = (u) => fetch(u, { cache: 'no-cache' }).then((r) => { if (!r.ok) throw new Error('파일 없음 ' + u); return r.arrayBuffer(); });
+
+  function start(core) {
+    const S = core, realFetch = window.fetch.bind(window), chunks = {};
+    const RO = '공개판은 보기 전용이에요. ★ 넣기·빼기, 예산 바꾸기, 파일 올리기는 테일스케일 주소에서 해 주세요.';
+    const J = (x, status = 200) => new Response(JSON.stringify(x), { status, headers: { 'Content-Type': 'application/json' } });
+    const chunk = (zid) => (chunks[zid] ||= bin(`c/${zid}.bin`).then((b) => unseal(RAW, b)).catch(() => null));
+    const zidOf = (key) => { key = String(key); if (key.startsWith('z')) return { zid: Number(key.slice(1)) }; const w = S.watch.find((x) => String(x.id) === key); return w ? { zid: w.zid, area: w.area } : null; };
+    const nospace = (s) => String(s || '').replace(/\s/g, '');
+    async function answer(url) {
+      const u = new URL(url, location.href), p = u.pathname, q = u.searchParams;
+      if (p === '/api/compare') return J((q.get('r') || '').split(',').filter(Boolean).slice(0, 4).map((l) => S.compare[l]).filter(Boolean));
+      if (p === '/api/signals') return J(S.signals[q.get('region') || '서울'] || S.signals['서울']);
+      if (p === '/api/complex-search') {
+        const n = nospace(q.get('q'));
+        const found = !n ? [] : S.complexes.filter((c) => nospace(c.name + c.molit_name + c.dong + c.region).includes(n)).slice(0, 20).map((c) => ({ ...c, watched: c.areas.some((a) => a.watchId) }));
+        const pending = n ? S.pending.filter((x) => nospace((x.molit_name || '') + (x.dong || '')).includes(n)).slice(0, 5) : [];
+        return J(q.get('v') === '2' ? { found, pending } : found);
+      }
+      let m = p.match(/^\/api\/watch\/([^/]+)\/detail$/);
+      if (m) {
+        const z = zidOf(decodeURIComponent(m[1])); if (!z) return J({ error: '없는 단지' }, 404);
+        const c = await chunk(z.zid), a = q.get('area') || z.area || '';
+        const d = c && c.detail[a];
+        return d ? J(d) : J({ error: '공개판에 이 평형 자료가 없어요. 테일스케일 주소에서 열어 주세요.' }, 404);
+      }
+      if (p === '/api/similar') {
+        const z = zidOf(q.get('complex')); const c = z && await chunk(z.zid); const s = c && c.similar[q.get('area')];
+        return s ? J(s) : J({ error: '자료 없음' }, 404);
+      }
+      const key = p + (u.search || '');
+      if (key in S.api) return J(S.api[key]);
+      if (p in S.api && !u.search) return J(S.api[p]);
+      return J({ error: '공개판에서는 이 조건을 미리 만들어 두지 않았어요. 테일스케일 주소에서 열어 주세요.' }, 404);
+    }
+    window.fetch = (input, opt = {}) => {
+      const url = typeof input === 'string' ? input : input.url;
+      if (!new URL(url, location.href).pathname.startsWith('/api/')) return realFetch(input, opt);
+      if ((opt.method || 'GET').toUpperCase() !== 'GET') { alert(RO); return Promise.reject(new Error('read-only')); }
+      return answer(url);
+    };
+    window.addEventListener('unhandledrejection', (e) => { if (e.reason?.message === 'read-only') e.preventDefault(); });
+    document.getElementById('lock').remove();
+    const st = document.createElement('style'); st.textContent = S.css; document.head.appendChild(st);
+    const when = new Date(S.generatedAt).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+    document.body.innerHTML = `<div id="robar"><span>보기 전용 · ${when} 자료 · ★·예산 바꾸기는 테일스케일 주소에서</span><button id="relock">잠그기</button></div>` + S.html;
+    document.getElementById('relock').onclick = () => { localStorage.removeItem(STORE); sessionStorage.removeItem(STORE); location.reload(); };
+    const s = document.createElement('script'); s.type = 'module'; s.textContent = S.js; document.body.appendChild(s);
+  }
+
+  async function tryOpen(raw) { RAW = raw; const core = await unseal(raw, await bin('app.bin')); start(core); }
+  const saved = localStorage.getItem(STORE) || sessionStorage.getItem(STORE);
+  if (saved) tryOpen(b64(saved)).catch(() => { localStorage.removeItem(STORE); sessionStorage.removeItem(STORE); });
+  document.getElementById('lf').onsubmit = async (e) => {
+    e.preventDefault();
+    const go = document.getElementById('go'), err = document.getElementById('err');
+    go.disabled = true; go.textContent = '여는 중…'; err.textContent = '';
+    const keep = document.getElementById('remember').checked;
+    try {
+      const meta = await fetch('meta.json', { cache: 'no-cache' }).then((r) => r.json());
+      const raw = await derive(document.getElementById('pw').value, meta);
+      await tryOpen(raw);
+      (keep ? localStorage : sessionStorage).setItem(STORE, tob64(raw));
+    } catch (x) {
+      err.textContent = /decrypt|operation/i.test(String(x?.name || x)) || x?.name === 'OperationError' ? '비밀번호를 다시 확인해 주세요.' : '열지 못했어요: ' + (x?.message || x);
+      go.disabled = false; go.textContent = '열기';
+    }
+  };
+})();
+</script>
 </body>
 </html>
