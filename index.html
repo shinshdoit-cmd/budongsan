@@ -108,7 +108,7 @@
     lk.style.cssText = 'margin:28px 0 8px;text-align:center;font-size:12px;color:#8b95a1';
     lk.innerHTML = `${when} 자료 · <button id="relock" style="font:inherit;color:inherit;background:none;border:0;text-decoration:underline;padding:6px;cursor:pointer">잠그기</button>`;
     const foot = document.getElementById('moreFoot');
-    if (foot) { foot.insertAdjacentHTML('afterbegin', `${when} 자료 · `); foot.insertAdjacentHTML('beforeend', ` · <button id="relock">잠그기</button>`); } else document.getElementById('more')?.appendChild(lk);
+    if (foot) foot.innerHTML = `${when} 자료 · <button id="relock">잠그기</button>`; else document.getElementById('more')?.appendChild(lk);
     (document.getElementById('relock') || {}).onclick = () => { localStorage.removeItem(STORE); sessionStorage.removeItem(STORE); location.reload(); };
     const s = document.createElement('script'); s.type = 'module'; s.textContent = S.js; document.body.appendChild(s);
   }
