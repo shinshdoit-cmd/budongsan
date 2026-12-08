@@ -1,0 +1,126 @@
+// 공개판(https://shinshdoit-cmd.github.io/budongsan, 비밀번호 없음)의 '작은 서버'
+// - data.json(매일 아침 만든 자료)을 받아 앱의 /api/* 요청에 브라우저 안에서 답한다
+// - ★ 관심(단지·평형)은 이 기기 localStorage('stars-v1')에만 저장한다. 기기마다 다른 화면
+// - 매물은 낱개가 없고 (단지, 평형) 요약만 있다(매물 수·가장 싼·가운데·5천만원 단위 누적 개수)
+(() => {
+  window.__PUB = true;
+  const STAR = 'stars-v1';
+  const realFetch = window.fetch.bind(window);
+  const J = (x, status = 200) => new Response(JSON.stringify(x), { status, headers: { 'Content-Type': 'application/json' } });
+  const nospace = (s) => String(s || '').replace(/\s/g, '');
+  const median = (xs) => { const a = xs.filter((x) => x != null).sort((p, q) => p - q); if (!a.length) return null; const m = a.length >> 1; return a.length % 2 ? a[m] : Math.round((a[m - 1] + a[m]) / 2); };
+  let S = null, cBy = {}, gapRows = null;
+  const chunks = {};
+  const chunk = (zid) => (chunks[zid] ||= realFetch(`c/${zid}.json`, { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : null)).catch(() => null));
+
+  // ★ 목록: [{ zid, area }]. 번호 = 단지번호×1000 + 평형(같은 단지·평형은 하나)
+  const stars = () => { try { return JSON.parse(localStorage.getItem(STAR) || '[]').filter((s) => cBy[s.zid]); } catch { return []; } };
+  const saveStars = (a) => localStorage.setItem(STAR, JSON.stringify(a));
+  const sid = (zid, area) => zid * 1000 + area;
+  const starOf = (zid, area) => (stars().some((s) => s.zid === zid && s.area === area) ? sid(zid, area) : null);
+  const pair = (zid, area) => S.pairs[`${zid}|${area}`] || null;
+  // 평형을 안 골랐으면 84㎡에 가장 가까운 평형(매물 있는 평형 먼저, ±12 안에서 먼저)
+  function pick84(zid) {
+    const A = cBy[zid]?.areas || [];
+    const near = (arr, lim) => arr.filter((a) => Math.abs(a.area - 84) <= lim).sort((a, b) => Math.abs(a.area - 84) - Math.abs(b.area - 84))[0]?.area;
+    const L = A.filter((a) => a.asks), T = A.filter((a) => a.trades);
+    return near(L, 12) ?? near(T, 12) ?? near(L, 999) ?? near(T, 999) ?? 84;
+  }
+  const keyOf = (key) => { key = String(key); if (key.startsWith('z')) return { zid: Number(key.slice(1)) }; const n = Number(key); return n > 1000 ? { zid: Math.floor(n / 1000), area: n % 1000 } : null; };
+
+  function row(s) {
+    const c = cBy[s.zid], p = pair(s.zid, s.area) || {};
+    return { id: sid(s.zid, s.area), name: c.name, station: '', region: c.region, area: s.area, zid: s.zid, lat: c.lat, lng: c.lng,
+      askCount: p.askCount || 0, askMedian: p.askMedian ?? null, askMin: p.askMin ?? null, askMax: null, askBins: p.askBins || null,
+      tradeCount: p.tradeCount || 0, tradeMedian: p.tradeMedian ?? null, lastTrade: p.lastTrade || null, gap: p.gap ?? null,
+      prevDate: p.prevDate || null, prevAskMedian: p.prevAskMedian ?? null, askChange: p.askChange ?? null };
+  }
+  function similar(zid, area) {
+    const c = cBy[zid], base = pair(zid, area);
+    const baseAreas = (c?.areas || []).filter((a) => a.asks).map((a) => a.area);
+    if (!c) return J({ error: '기준 단지를 찾지 못했습니다' }, 404);
+    if (!base || !base.askCount) return J({ error: '기준 단지의 그 평형에 지금 매물이 없습니다', base: { name: c.name, zids: [zid], area, areas: baseAreas } }, 404);
+    const target = base.askMedian, items = [];
+    for (const p of Object.values(S.pairs)) {
+      if (!p.askCount || p.zid === zid || Math.abs(p.askMedian - target) > 10000) continue;
+      const x = cBy[p.zid];
+      items.push({ name: x.name, region: x.region, dong: x.dong, station: null, zid: p.zid, lat: x.lat, lng: x.lng, watchId: starOf(p.zid, p.area), area: p.area,
+        askMedian: p.askMedian, askCount: p.askCount, fewListings: p.askCount === 1, tradeMedian: p.tradeMedian, tradeCount: p.tradeCount, gap: p.gap,
+        askRun: p.askRun, areaDiff: p.area - area, diff: p.askMedian - target, diffEok: Math.round((p.askMedian - target) / 1000) / 10 });
+    }
+    items.sort((a, b) => Math.abs(a.areaDiff) - Math.abs(b.areaDiff) || Math.abs(a.diff) - Math.abs(b.diff) || b.askCount - a.askCount);
+    const byRegion = {}; for (const x of items) byRegion[x.region || '알 수 없음'] = (byRegion[x.region || '알 수 없음'] || 0) + 1;
+    return J({ base: { name: c.name, lat: c.lat, lng: c.lng, region: c.region, station: null, zids: [zid], area, askMedian: target, askCount: base.askCount, range: [target - 10000, target + 10000], areas: baseAreas },
+      askingRun: S.askingRun, tradeWindow: S.tradeWindow, total: items.length, byRegion, sameRegion: items.filter((x) => x.region === c.region).length, items,
+      rule: '호가 중앙값 ±1억(평형 무관), 최근 호가가 있는 단지 전체, 같은 단지 제외, 내 평형과 가까운 순 → 가격 차이 작은 순 → 매물 많은 순' });
+  }
+  async function detail(key, wantArea) {
+    const k = keyOf(key); const c = k && cBy[k.zid]; if (!c) return J({ error: '없는 단지' }, 404);
+    const zid = k.zid, area = Number(wantArea) || k.area || pick84(zid);
+    const ch = await chunk(zid);
+    const areas = c.areas.map((a) => ({ ...a, watchId: starOf(zid, a.area) }));
+    if (!areas.some((a) => a.area === area)) areas.push({ area, trades: 0, asks: 0, lastTrade: null, askMedian: null, watchId: starOf(zid, area) });
+    areas.sort((a, b) => a.area - b.area);
+    const p = pair(zid, area) || {}, id = starOf(zid, area);
+    return J({ id, watched: id != null, zid, lat: c.lat, lng: c.lng, name: c.name, station: '', region: c.region, dong: c.dong, area,
+      areas, watchedAreas: areas.filter((a) => a.watchId).map((a) => a.area), budget: null, askingRun: p.askRun || S.askingRun, tradeWindow: S.tradeWindow,
+      trades: (ch?.trades || []).filter((t) => t.area === area).map(({ area: _, ...t }) => t),
+      asks: null, askCount: p.askCount || 0, askBins: p.askBins || null, askMin: p.askMin ?? null, askMedian: p.askMedian ?? null, askMax: null,
+      tradeMedian: p.tradeMedian ?? null, tradeCount: p.tradeCount || 0, gap: p.gap ?? null, inBudget: null, nearby: [], disclaimer: S.disclaimer });
+  }
+
+  async function answer(url, opt) {
+    const u = new URL(url, location.href), p = u.pathname.replace(/^.*?\/api\//, '/api/'), q = u.searchParams, method = (opt.method || 'GET').toUpperCase();
+    if (p === '/api/watch' && method === 'POST') {
+      let b = {}; try { b = JSON.parse(opt.body || '{}'); } catch {}
+      const zid = Number(b.zigbang_id); if (!cBy[zid]) return J({ error: '수집 대상 단지가 아니에요' }, 400);
+      const area = Math.round(Number(b.area)) || pick84(zid), a = stars();
+      if (!a.some((s) => s.zid === zid && s.area === area)) { a.push({ zid, area }); saveStars(a); }
+      return J({ ok: true, id: sid(zid, area) });
+    }
+    let m = p.match(/^\/api\/watch\/(\d+)$/);
+    if (m && method === 'DELETE') { const k = keyOf(m[1]); saveStars(stars().filter((s) => !(k && s.zid === k.zid && s.area === k.area))); return J({ ok: true }); }
+    if (method !== 'GET') return J({ error: '이 주소에서는 할 수 없는 일이에요' }, 400);
+    if (p === '/api/watch/list') return J(stars().map((s) => ({ id: sid(s.zid, s.area), name: cBy[s.zid].name, zids: [s.zid], area: s.area })));
+    if (p === '/api/weekly-summary') return J({ generatedAt: S.generatedAt, budget: null, askingRun: S.askingRun, tradeWindow: S.tradeWindow,
+      cards: [{}, {}, {}, {}, { total: 0 }], watch: stars().map(row), disclaimer: S.disclaimer });
+    if (p === '/api/changes') return J({ ...S.changes, items: stars().map((s) => { const c = cBy[s.zid]; return { id: sid(s.zid, s.area), name: c.name, area: s.area, region: c.region, zid: s.zid, ...(pair(s.zid, s.area)?.chg || {}) }; }) });
+    if (p === '/api/gap') {
+      gapRows ||= Object.values(S.pairs).filter((x) => x.askCount).map((x) => { const c = cBy[x.zid];
+        return { zid: x.zid, pos: c.lat ? [c.lat, c.lng] : null, complex: c.name, region: c.region, dong: c.dong, area: x.area, autoCount: x.askCount, autoMedian: x.askMedian,
+          naverCount: 0, naverMedian: null, askCount: x.askCount, askMedian: x.askMedian, askMin: x.askMin, askBins: x.askBins, sourceSpread: null, reliable: null,
+          tradeCount: x.tradeCount, tradeMedian: x.tradeMedian, gap: x.gap }; }).sort((a, b) => (b.gap ?? -9) - (a.gap ?? -9));
+      return J({ run: S.askingRun, tradeLatest: S.tradeWindow?.to || null, rows: gapRows });
+    }
+    if (p === '/api/manual-unmatched') return J([]);
+    if (p === '/api/compare') return J((q.get('r') || '').split(',').filter(Boolean).slice(0, 4).map((l) => S.compare[l]).filter(Boolean));
+    if (p === '/api/signals') return J(S.signals[q.get('region') || '서울'] || S.signals['서울']);
+    if (p === '/api/complex-search') {
+      const n = nospace(q.get('q'));
+      const found = !n ? [] : S.complexes.filter((c) => nospace(c.name + c.molit_name + c.dong + c.region).includes(n)).slice(0, 20)
+        .map((c) => ({ ...c, areas: c.areas.map((a) => ({ ...a, watchId: starOf(Number(c.zigbang_id), a.area) })) }));
+      const pending = n ? S.pending.filter((x) => nospace((x.molit_name || '') + (x.dong || '')).includes(n)).slice(0, 5) : [];
+      return J(q.get('v') === '2' ? { found, pending } : found);
+    }
+    m = p.match(/^\/api\/watch\/([^/]+)\/detail$/);
+    if (m) return detail(decodeURIComponent(m[1]), q.get('area'));
+    if (p === '/api/similar') { const k = keyOf(q.get('complex')); if (!k) return J({ error: '기준 단지를 찾지 못했습니다' }, 404); return similar(k.zid, Number(q.get('area')) || k.area || pick84(k.zid)); }
+    const key = p + (u.search || '');
+    if (key in S.api) return J(S.api[key]);
+    if (p in S.api && !u.search) return J(S.api[p]);
+    return J({ error: '이 조건은 미리 만들어 두지 않았어요' }, 404);
+  }
+
+  window.fetch = (input, opt = {}) => {
+    const url = typeof input === 'string' ? input : input.url;
+    if (!new URL(url, location.href).pathname.includes('/api/')) return realFetch(input, opt);
+    return S ? answer(url, opt) : ready.then(() => answer(url, opt));
+  };
+  const ready = realFetch('data.json', { cache: 'no-cache' }).then((r) => { if (!r.ok) throw new Error('자료 파일 없음'); return r.json(); }).then((d) => {
+    S = d; cBy = Object.fromEntries(S.complexes.map((c) => [Number(c.zigbang_id), c]));
+    const when = new Date(S.generatedAt).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+    document.querySelectorAll('.gsub').forEach((el) => { if (/비밀번호/.test(el.textContent)) el.textContent = '★·내 돈은 이 폰에만 저장돼요'; });
+    const foot = document.getElementById('moreFoot'); if (foot) foot.textContent = `${when} 자료 · 매일 아침 바뀌어요`;
+    const s = document.createElement('script'); s.type = 'module'; s.src = 'app.js?v=' + encodeURIComponent(S.generatedAt); document.body.appendChild(s);
+  }).catch((e) => { document.body.insertAdjacentHTML('afterbegin', `<p style="padding:24px;font:16px system-ui">자료를 받지 못했어요: ${String(e.message || e)}. 잠시 뒤 새로고침해 주세요.</p>`); });
+})();

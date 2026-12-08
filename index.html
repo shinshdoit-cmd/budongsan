@@ -2,11 +2,11 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#141619" media="(prefers-color-scheme: dark)">
-<meta name="apple-mobile-web-app-capable" content="yes">
 <title>집사고 싶다</title>
 <meta name="apple-mobile-web-app-title" content="집사고 싶다">
 <link rel="icon" href="favicon-32.png" sizes="32x32" type="image/png">
@@ -14,124 +14,413 @@
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
-<style id="lockcss">
-  :root { color-scheme: light dark; }
-  #lock { min-height: 100dvh; display: grid; place-items: center; padding: 24px; font-family: 'Pretendard Variable', system-ui, sans-serif; background: light-dark(#fff, #141619); color: light-dark(#191f28, #eceef1); }
-  #lock form { width: 100%; max-width: 340px; display: flex; flex-direction: column; gap: 12px; }
-  #lock h1 { font-size: 24px; margin: 0 0 4px; }
-  #lock p { margin: 0; font-size: 14px; color: light-dark(#6b7684, #9aa3ad); line-height: 1.5; }
-  #lock input[type=password] { font: inherit; font-size: 17px; padding: 14px 16px; border-radius: 14px; border: 1.5px solid light-dark(#e5e8eb, #2a2e34); background: light-dark(#f5f6f8, #1f2227); color: inherit; }
-  #lock input[type=password]:focus { outline: none; border-color: #257de0; }
-  #lock label { display: flex; align-items: center; gap: 8px; font-size: 14px; color: light-dark(#6b7684, #9aa3ad); }
-  #lock button { font: inherit; font-size: 16px; font-weight: 700; padding: 14px; border: 0; border-radius: 14px; background: #257de0; color: #fff; cursor: pointer; }
-  #lock button:disabled { opacity: .6; }
-  #lock .err { color: #e42939; min-height: 20px; }
-</style>
+<link rel="stylesheet" href="style.css">
 </head>
 <body>
-<div id="lock">
-  <form id="lf" autocomplete="on">
-    <img src="icon.svg" alt="" width="56" height="56" style="border-radius:14px">
-    <h1>집사고 싶다</h1>
-    <p>비밀번호를 넣으면 열려요. 매일 아침 새 자료로 바뀌어요.</p>
-    <input type="text" name="username" value="budongsan" autocomplete="username" hidden>
-    <input type="password" id="pw" autocomplete="current-password" placeholder="비밀번호" required>
-    <label><input type="checkbox" id="remember" checked> 이 기기에서 기억하기</label>
-    <button id="go">열기</button>
-    <p class="err" id="err"></p>
-  </form>
+<header class="appbar">
+  <span class="brand"><i data-ic="logo"></i>집사고 싶다</span>
+  <span id="status"></span>
+  <nav>
+    <button class="tab on" data-tab="home">이번 주</button>
+    <button class="tab" data-tab="watch">관심 단지</button>
+    <button class="tab" data-tab="gu">구별 중위가 비교</button>
+    <button class="tab" data-tab="trades">실거래 대시보드</button>
+    <button class="tab" data-tab="gap">호가-실거래 괴리율</button>
+    <button class="tab" data-tab="signals">매수 신호</button>
+    <button class="tab" data-tab="help">도움말</button>
+  </nav>
+</header>
+<main>
+  <section id="today" class="panel on phone">
+    <p class="kicker" id="tKicker">지금 시장</p>
+    <div class="tconc" id="tConc"><p class="note">불러오는 중…</p></div>
+    <p class="tdate" id="tDate"></p>
+    <div class="card2 mkt" id="tReg">
+      <span class="mtag blue">지역별</span>
+      <div class="seg" id="tRegSeg"></div>
+      <div class="tiles" id="tRegTiles"></div>
+      <button class="linkrow" id="tRegGo"><span>지역별로 자세히</span><i data-ic="chev" class="chev"></i></button>
+    </div>
+    <div class="card2 mkt" id="tCom">
+      <span class="mtag gray">어느 지역이든 같아요</span>
+      <div class="tiles two" id="tComTiles"></div>
+      <p class="mrule">대출은 집값의 40%까지(첫 집은 70%), 최대 6억</p>
+      <button class="linkrow" id="tComGo"><span>내가 살 수 있는 집값 계산</span><i data-ic="chev" class="chev"></i></button>
+    </div>
+    <details class="help sgmore" id="tMore"><summary>전세·분양·그래프 더 보기</summary>
+      <div class="sgbox">
+        <div class="sghead"><span class="mtag blue">지역별</span><label class="sgsel"><select id="sgRegion"><option>서울</option></select></label></div>
+        <span id="sgKeys" class="note"></span>
+        <div id="sgCards" class="sgcards"></div>
+        <h3>매매·전세 가격지수 (최근 52주, 한국부동산원)</h3><div id="sgSale" class="chart"></div>
+        <h3>사려는 사람 지수 (100보다 크면 사려는 사람이 더 많음) <span id="sgZone" class="note"></span></h3><div id="sgDemand" class="chart"></div>
+      </div>
+      <div class="sgbox">
+        <div class="sghead"><span class="mtag gray">어느 지역이든 같아요</span></div>
+        <div id="sgCommon" class="sgcards"></div>
+        <h3>금리 (한국은행): 기준금리 · 주택담보대출</h3><div id="sgRate" class="chart"></div>
+        <details class="sgpre-d"><summary>최근 분양 <span id="sgPreN"></span> (청약홈, 최근 90일, 서울·경기)</summary><div id="sgPresale"></div></details>
+      </div>
+      <p class="note">매매지수 하락이 멈추고, 사려는 사람 지수가 100 아래에서 올라오고, 대출 금리가 내려가는 때가 겹치면 바닥 신호로 많이 봐요. 하나만 보고 판단하지 마세요. 투자 조언이 아니라 공개 통계를 모아 보여 주는 도구예요.</p>
+    </details>
+    <div class="card2 tstart" id="tStart" hidden></div>
+    <p class="fresh"></p>
+  </section>
+
+  <section id="money" class="panel phone">
+    <h2 class="title" id="mTitle">얼마까지 살 수 있을까요?</h2>
+    <div id="mBody"><p class="note">곧 계산기로 바뀌어요.</p></div>
+  </section>
+
+  <section id="region" class="panel phone">
+    <p class="kicker" id="rKicker">지역</p>
+    <h2 class="title" id="rTitle">&nbsp;</h2>
+    <div class="seg" id="rMetric"><button data-m="w1" class="on">이번 주</button><button data-m="y2">2년</button><button data-m="gap">호가 차이</button></div>
+    <p class="note" id="rExpl" hidden></p>
+    <p class="rhint" id="rFoot">두 곳을 체크하면 겹쳐서 비교해요 · 줄을 누르면 자세히</p>
+    <div id="rList" class="rlist"></div>
+    <p class="fresh"></p>
+  </section>
+
+  <section id="rdetail" class="panel phone">
+    <div class="topbar"><button class="back" id="rdBack" aria-label="뒤로"><i data-ic="back"></i></button><b id="rdName"></b><span></span></div>
+    <p class="kicker" id="rdKicker" style="padding-top:6px"></p>
+    <h2 class="title" id="rdTitle">&nbsp;</h2>
+    <div class="sec">2년 흐름 <small>시작 = 100 · 점선 = 서울 전체</small></div>
+    <div class="fig" id="rdChart"></div>
+    <div class="sec">구별 <small>누르면 그 구 단지만</small></div>
+    <div id="rdGus" class="rlist"></div>
+    <div class="sec" id="rdCT">단지</div>
+    <button class="mlink" id="rdMap">지도로 보기</button>
+    <div id="rdCards"></div>
+    <p class="fresh"></p>
+  </section>
+
+  <section id="home" class="panel phone">
+    <p class="kicker" id="hKicker">불러오는 중</p>
+    <h2 class="title" id="hTitle">&nbsp;</h2>
+    <div class="tiles" id="hTiles"></div>
+    <div class="rateline" id="hRates"></div>
+    <button class="linkrow" id="hWatch"></button>
+    <div class="sec">지역별 이번 주 변동 <small>눌러서 최대 4곳 비교</small></div>
+    <div class="seg" id="hArea"><button data-a="" class="on" id="hAll">전체 31</button><button data-a="서울">서울 25</button><button data-a="경기남부" id="hGg">경기남부 6</button></div>
+    <div class="seg small" id="hView"><button data-v="grp">묶음별</button><button data-v="gu">구별</button></div>
+    <div id="hList" class="rlist"></div>
+    <div id="hTrend" class="htrend" hidden></div>
+    <p class="hint">숫자를 길게 누르면 어디서 온 숫자인지 보여요.</p>
+    <details class="help"><summary>이 화면의 기준</summary><ul id="hHelp"></ul></details>
+    <p class="fresh"></p>
+  </section>
+
+  <section id="compare" class="panel phone">
+    <div class="topbar"><button class="back" id="cBack" aria-label="뒤로"><i data-ic="back"></i></button><b>비교하기</b><span></span></div>
+    <p class="kicker" id="cKicker" style="padding-top:6px"></p>
+    <h2 class="title" id="cTitle">&nbsp;</h2>
+    <div class="chips" id="cChips"></div>
+    <div class="seg" id="cPeriod"><button data-w="13">3개월</button><button data-w="52" class="on">1년</button><button data-w="104">2년</button></div>
+    <div class="fig" id="cChart"></div>
+    <div class="sec">한눈에 비교</div>
+    <div class="ctable-wrap" id="cTable"></div>
+    <p class="foot" id="cFoot"></p>
+    <details class="help"><summary>이 화면의 기준</summary><ul>
+      <li><b>집값 흐름</b>: 한국부동산원 주간 아파트 매매가격지수를 고른 기간의 첫 주 = 100으로 맞춘 것. 110이면 그 기간에 10% 올랐다는 뜻.</li>
+      <li><b>84㎡ 실거래</b>: 전용 80~86㎡ 아파트 매매(국토부, 계약일 기준, 해제 거래 제외)의 한가운데 값.</li>
+      <li><b>매수심리</b>: 매매수급지수. 100보다 크면 살 사람이 더 많음. 구 단위가 없어 권역 값(예: 송파 → 서울 동남권).</li>
+      <li><b>거래량</b>: 신고가 거의 끝난 가장 최근 달의 아파트 매매 건수를 작년 같은 달과 비교.</li>
+    </ul></details>
+  </section>
+
+  <section id="watch" class="panel phone">
+    <h2 class="title wtitle" id="wTitle">&nbsp;</h2>
+    <div class="wbar"><button class="wbud" id="wBud"></button><label class="sortsel">정렬 <select id="wSortSel"><option value="budget">예산 안 매물 많은 순</option><option value="gap">호가가 실거래에 가까운 순</option><option value="station">역별</option></select></label></div>
+    <details class="wchg" id="wChg" hidden><summary id="wChgS"></summary><div id="wChgList"></div></details>
+    <div class="wsearch" id="wSearchBox" hidden><input id="wSearch" class="search" type="search" placeholder="단지 찾기 (예: 래미안, 정자동, 동탄)" autocomplete="off" enterkeyhint="search">
+      <p id="wScope" class="note" hidden></p><p id="wMsg" class="note"></p><div id="wResults"></div></div>
+    <p class="kicker" id="wKicker" hidden></p><span id="wCount" hidden></span>
+    <div class="seg" id="wSort" hidden><button data-s="budget" class="on" id="wSortBudget">15억 안 매물순</button><button data-s="gap">호가 차이순</button><button data-s="station">역별</button></div>
+    <div class="legend" id="wLegend" hidden></div>
+    <div id="wCards"></div>
+    <details class="nolist" id="wEmpty"></details>
+    <div class="sec" id="wRecT">내 예산으로 볼 만한 단지 <small>☆ 누르면 바로 관심</small></div>
+    <div class="hscroll" id="wRec"></div>
+    <details class="help"><summary>이 화면의 기준</summary><ul>
+      <li><b>평형</b>: 단지마다 전용 84㎡에 가장 가까운 평형 하나로 비교합니다(84㎡가 없는 소형 단지는 가장 가까운 평형).</li>
+      <li><b>X억부터</b>: 이 평형 지금 매물 중 가장 낮은 호가.</li>
+      <li><b>호가 +x%</b>: (호가 중앙값 − 실거래 중앙값) ÷ 실거래 중앙값. +5% 이상 빨강, −2% 이하 파랑. 같은 단지·같은 평형끼리만 비교합니다.</li>
+      <li><b>호가</b>: 직방 매매 매물(가장 최근 수집)과 직접 올린 네이버 CSV(60일 이내). <b>실거래</b>: 국토부, 최근 3개월 같은 단지·같은 평형 매매(해제 제외). 1건뿐이면 노란 '거래 1건' 표시.</li>
+      <li><b>예산</b>: 내 돈 탭에서 계산한 살 수 있는 집값(단지가 있는 지역의 대출 규칙으로 따로 계산). 아직 안 넣었으면 저장된 예산.</li>
+      <li><b>볼 만한 단지</b>: 수집하는 단지 중 예산 안 매물이 있는 곳. 처음에 고른 관심 지역을 먼저 보여 줘요.</li>
+      <li>매물이 없는 단지는 맨 아래에 접어 두었습니다. 직방에 그 시점 매매 매물이 없었다는 뜻입니다.</li>
+    </ul></details>
+    <p class="fresh"></p>
+  </section>
+
+  <section id="detail" class="panel phone">
+    <div class="topbar"><button class="back" id="dBack" aria-label="뒤로"><i data-ic="back"></i></button><span class="tname"><b id="dName"></b><small id="dStarNote" class="starnote"></small></span><button class="iconbtn star" id="dStar" aria-label="관심"><i data-ic="star-on"></i></button></div>
+    <div id="dMapBlock"><div class="sec">위치</div>
+    <div class="kmap" id="dMap" role="button" tabindex="0" aria-label="지도 크게 보기"><div class="kmap-in" id="dMapIn"></div><span class="kmap-hint">누르면 크게</span></div>
+    <p class="stline" id="dStation"></p></div>
+    <p class="kicker" id="dKicker" style="padding-top:14px"></p>
+    <h2 class="title" id="dTitle">&nbsp;</h2>
+    <div class="tiles" id="dTiles" hidden></div>
+    <div class="sec">평형 <small id="dAreaNote"></small></div>
+    <div class="chips" id="dAreas"></div>
+    <div class="sec">2년 실거래와 지금 호가</div>
+    <div class="legend" id="dLegend"></div>
+    <div class="fig dchart" id="dChart"></div>
+    <details class="nolist" id="dTradesBox"><summary id="dTradesT">최근 거래</summary><div id="dTrades"></div></details>
+    <details class="nolist" id="dAsksBox"><summary id="dAsksT">지금 매물</summary><div class="askchips" id="dAsks"></div></details>
+    <div class="sec" id="dSimT">비슷한 가격, 다른 동네</div>
+    <div id="dSim"></div>
+    <div id="dNearB"><div class="sec" id="dNearT">같은 역 관심 단지</div><div id="dNear"></div></div>
+    <div class="maplinks" id="dMapLinks"></div>
+    <p class="fresh" id="dSrc"></p>
+  </section>
+
+  <section id="more" class="panel phone">
+    <p class="kicker">더보기</p>
+    <h2 class="title">더 자세히 보기</h2>
+    <div class="menu">
+      <button data-go="signals"><span class="ic"><i data-ic="trend"></i></span><span><b>매수 신호</b><small>주간 지수·수급지수·금리 그래프, 분양</small></span><i data-ic="chev" class="chev"></i></button>
+      <button data-go="gap"><span class="ic"><i data-ic="scale"></i></span><span><b>호가와 실거래 차이</b><small>단지별 괴리율, 지도, 예산, 네이버 CSV 올리기</small></span><i data-ic="chev" class="chev"></i></button>
+      <button data-go="gu"><span class="ic"><i data-ic="pin"></i></span><span><b>구별 중위가 비교</b><small>두 기간 비교 지도</small></span><i data-ic="chev" class="chev"></i></button>
+      <button data-go="trades"><span class="ic"><i data-ic="list"></i></span><span><b>실거래 목록</b><small>지역·유형·기간별 거래</small></span><i data-ic="chev" class="chev"></i></button>
+      <button data-go="sources"><span class="ic"><i data-ic="db"></i></span><span><b>데이터 연결</b><small>어떤 자료를 어디서 받아 어느 화면에 쓰는지</small></span><i data-ic="chev" class="chev"></i></button>
+      <button data-go="help"><span class="ic"><i data-ic="help"></i></span><span><b>도움말</b><small>용어 사전, 자동 갱신 일정, 출처</small></span><i data-ic="chev" class="chev"></i></button>
+    </div>
+    <p class="fresh"></p>
+  </section>
+
+  <section id="sources" class="panel phone">
+    <div class="topbar"><button class="back" id="srcBack" aria-label="뒤로"><i data-ic="back"></i></button><b>데이터 연결</b><span></span></div>
+    <p class="kicker" style="padding-top:6px">맥미니가 새벽마다 자동으로 받아 오는 자료</p>
+    <h2 class="title" id="srcTitle">&nbsp;</h2>
+    <div class="tiles" id="srcSum"></div>
+    <div id="srcList"></div>
+    <p class="fresh" id="srcChecked"></p>
+  </section>
+
+  <section id="gu" class="panel">
+    <div class="topbar"><button class="back" data-back="more" aria-label="뒤로"><i data-ic="back"></i></button><b>구별 중위가 비교</b><span></span></div>
+    <details class="help"><summary>이 화면의 기준 설명</summary>
+<p><b>무엇을 보여주나</b>: 구마다 기간 A와 기간 B의 실거래 <b>중위가</b>를 비교합니다. 지도 원 색깔은 A→B 변화율입니다(빨강 = 올랐음, 파랑 = 내렸음, 진할수록 변화가 큼).</p>
+<ul>
+<li><b>자료</b>: 국토교통부 실거래가 공개시스템(공공데이터포털 API). <b>계약일 기준</b> 월로 묶습니다(신고일 아님). <b>해제(취소)된 거래는 뺍니다.</b></li>
+<li><b>중위가</b>: 그 기간 거래가를 줄 세웠을 때 한가운데 값. 평균보다 초고가·초저가 한두 건에 덜 흔들립니다.</li>
+<li><b>매매</b>는 거래가, <b>전월세</b>는 <b>보증금</b>으로 계산합니다(월세 금액은 반영 안 됨).</li>
+<li><b>변화</b> = (B 중위가 − A 중위가) ÷ A 중위가.</li>
+<li><b>㎡당 중위가</b>: 거래마다 가격 ÷ 전용면적을 구한 뒤 그 중위값. 큰 평형이 많이 팔린 구가 비싸 보이는 착시를 줄입니다.</li>
+<li><b>주의</b>: 중위가는 "어떤 집이 팔렸나"에 따라 달라집니다. 같은 구라도 신축·대형이 많이 팔린 달은 중위가가 올라갑니다. 거래 수가 적은 구(수십 건 이하)는 변화율을 참고만 하세요.</li>
+<li><b>최근 1~2개월은 덜 채워져 있습니다</b>: 실거래 신고 기한이 계약 후 30일이라, 이번 달·지난달 거래는 계속 늘어납니다.</li>
+</ul></details>
+    <div class="controls">
+      <label>유형 <select id="guKind"></select></label>
+      <label>기간 A <input type="month" id="aFrom"> ~ <input type="month" id="aTo"></label>
+      <label>기간 B <input type="month" id="bFrom"> ~ <input type="month" id="bTo"></label>
+      <button id="guGo">비교</button>
+    </div>
+    <div id="guMap" class="map"><p>지도 자리</p></div>
+    <table id="guTable"></table>
+    <p class="fresh note"></p>
+  </section>
+
+  <section id="trades" class="panel">
+    <div class="topbar"><button class="back" data-back="more" aria-label="뒤로"><i data-ic="back"></i></button><b>실거래 목록</b><span></span></div>
+    <details class="help"><summary>이 화면의 기준 설명</summary>
+<ul>
+<li><b>자료</b>: 국토교통부 실거래가. 매일 새벽 5시 30분에 최근 3개월치를 다시 받아 늦게 들어온 신고를 채웁니다.</li>
+<li><b>유형</b>: 아파트 매매·전월세, 연립다세대 전월세, 단독다가구 전월세(현재 승인된 것). 연립다세대·단독다가구 매매, 분양권 전매는 활용신청 반영을 기다리는 중이라 비어 있을 수 있습니다.</li>
+<li><b>중위가</b>: 매매는 거래가, 전월세는 보증금 기준. 막대 하나 = 한 달의 중위가이며, 막대에 마우스를 올리면 금액과 건수가 보입니다.</li>
+<li><b>표</b>: 조건에 맞는 최근 거래 200건까지 보여줍니다. 금액 단위는 만원(억 표기).</li>
+<li>이번 달 막대는 신고가 덜 들어와 건수·금액이 흔들립니다.</li>
+</ul></details>
+    <div class="controls">
+      <label>지역 <select id="trLawd"><option value="">전체</option></select></label>
+      <label>유형 <select id="trKind"></select></label>
+      <label>기간 <input type="month" id="trFrom"> ~ <input type="month" id="trTo"></label>
+      <button id="trGo">보기</button>
+    </div>
+    <div id="trCards" class="cards"></div>
+    <div id="trChart" class="chart"></div>
+    <table id="trTable"></table>
+    <p class="fresh note"></p>
+  </section>
+
+  <section id="gap" class="panel phone">
+    <div class="topbar"><button class="back" data-back="more" aria-label="뒤로"><i data-ic="back"></i></button><b>호가와 실거래 차이</b><span></span></div>
+    <details class="help"><summary>이 화면의 기준 설명</summary>
+<p><b>괴리율</b>은 지금 나와 있는 매물 가격(호가)이 최근 실제로 팔린 가격보다 얼마나 높은지입니다. <b>+면 호가가 실거래보다 비쌈</b>(매도자가 높게 부름), <b>−면 실거래보다 싸게 나온 매물</b>이 많다는 뜻입니다.</p>
+<ul>
+<li><b>계산</b>: (호가 중앙값 − 최근 3개월 실거래 중앙값) ÷ 실거래 중앙값. <b>같은 단지·같은 전용면적(㎡, 반올림)</b>끼리만 비교합니다.</li>
+<li><b>호가 출처</b>: 직방(매일 자동 수집, 가장 최근 회차) + 호갱노노(일요일). 호갱노노는 직방과 같은 매물이라 같은 매물은 한 번만 셉니다. 네이버 호가는 CSV로 직접 올린 것만 들어갑니다(확인날짜 60일 이내).</li>
+<li><b>대상 단지</b>: 최근 12개월 거래가 많은 300세대 이상 단지(서울 구별 5곳, 경기 4개 구 10곳씩, 약 165곳).</li>
+<li><b>실거래 3개월</b>: 가장 최근 신고월을 포함한 3개월(예: 10~12월) 아파트 매매.</li>
+<li><b>호가 3건·실거래 3건 이상만</b>(기본 켜짐): 표본이 적으면 저층 한 건, 급매 한 건에 괴리율이 크게 튑니다. 꺼서 보면 전체가 나오지만 숫자를 그대로 믿지 마세요.</li>
+<li><b>출처 일치</b>: 호가 출처가 2곳 이상이고 출처별 중앙값 차이가 5% 이내면 '믿을 만함'. 지금은 직방 한 곳이라 대부분 '출처 1곳'입니다(네이버 CSV를 올리면 채워짐).</li>
+<li><b>2027 초 / 2028 초 '가능'</b>: 위에 적은 최대 매수가보다 <b>호가 중앙값</b>이 같거나 낮으면 '가능'. 취득세·중개수수료·대출 한도는 반영하지 않은 단순 가격 비교입니다.</li>
+<li><b>지도 점</b>: 단지 위치(매물이 가장 많은 평형 기준). 색깔은 괴리율: <span style='color:hsl(120,75%,45%)'>●</span> 초록 −10% 이하(호가가 실거래보다 낮음) → <span style='color:hsl(60,75%,45%)'>●</span> 노랑 약 +10% → <span style='color:hsl(0,75%,45%)'>●</span> 빨강 +30% 이상(호가가 훨씬 높음). 회색 = 비교할 실거래 없음. 흐린 점 = 적어 둔 최대 매수가보다 비쌈.</li>
+<li><b>읽는 법</b>: 괴리율이 크게 +인 단지는 매도자 기대가 높아 협상 여지가 있거나 아직 거래가 따라오지 않은 곳, −인 단지는 급매가 쌓이는 곳일 수 있습니다. 반드시 실거래 대시보드에서 그 단지의 개별 거래(층·날짜)를 함께 확인하세요.</li>
+</ul></details>
+    <div class="controls">
+      <label>2027년 말 최대 매수가 <input type="number" id="cash2027" step="1000"> 만원</label>
+      <label>2028년 초 최대 매수가 <input type="number" id="cash2028" step="1000"> 만원</label>
+      <label><input type="checkbox" id="onlyAfford"> 살 수 있는 것만</label>
+    </div>
+    <p class="note">괴리율 = (호가 중앙값 − 최근 3개월 실거래 중앙값) ÷ 실거래 중앙값. 같은 단지·같은 전용면적끼리 비교합니다. 출처 일치: 호가 출처가 둘 이상이고 출처별 호가 중앙값 차이가 5% 이내면 '믿을 만함'.</p>
+    <div class="gapmapwrap"><div id="gapMap" class="map"><p>지도 자리</p></div><button class="kbig" id="gapBig">누르면 크게</button></div>
+    <label class="note gfilter"><input type="checkbox" id="enoughOnly" checked> 매물 3개·실거래 3건 이상인 곳만</label>
+    <div id="gapNav" class="gnav"></div>
+    <div id="gapRegion"></div>
+    <div id="gapCards"></div>
+    <table id="gapTable" hidden></table>
+    <p class="fresh note"></p>
+  </section>
+  <section id="signals" class="panel phone">
+    <div class="topbar"><button class="back" data-back="more" aria-label="뒤로"><i data-ic="back"></i></button><b>매수 신호</b><span></span></div>
+    <details class="help"><summary>이 화면의 기준 설명</summary>
+<ul>
+<li><b>주간 매매·전세 가격지수</b>(한국부동산원 R-ONE): 기준 시점 = 100. 숫자 자체보다 <b>방향</b>을 봅니다. 위 요약의 <b>주간 변동률</b> = 이번 주 지수 ÷ 지난주 지수 − 1. 매주 금요일 새벽에 갱신(발표는 보통 목요일, 그 주 월요일 기준).</li>
+<li><b>매매수급지수</b>: 중개업소 설문으로 만든 매수·매도 심리. <b>100보다 크면 사려는 사람이 많고, 작으면 팔려는 사람이 많음</b>. 0~200 범위.</li>
+<li><b>수급지수는 구 단위가 없습니다</b>: 부동산원이 권역 단위로만 냅니다. 그래서 구를 고르면 그 구가 속한 권역 값이 나옵니다(예: 송파·강남·서초·강동 → 서울 동남권, 수지·기흥·영통 → 경기 경부2권, 분당 → 경기 경부1권). 그래프 제목 옆에 어느 권역 값인지 적혀 있습니다.</li>
+<li><b>전세수급지수</b>: 전세를 구하려는 사람과 내놓는 사람의 비율. 높으면 전세가 부족 → 전세가 상승 압력.</li>
+<li><b>금리</b>(한국은행 ECOS): 기준금리(월말 값)와 예금은행 주택담보대출 <b>신규취급액 기준</b> 평균 금리. 대출 금리는 한 달 늦게 발표돼 기준금리보다 한 달 뒤처집니다.</li>
+<li><b>최근 분양</b>(청약홈): 우리 지역에서 청약 접수가 최근 90일 안에 끝났거나 예정인 단지. 분양가는 주택형별 최고가 기준 범위.</li>
+<li><b>매수 신호로 읽는 법(참고)</b>: 매매지수 하락이 멈추고, 매매수급지수가 100 아래에서 올라오기 시작하고, 대출 금리가 내려가는 시기가 겹치면 바닥 신호로 많이 봅니다. 하나만 보고 판단하지 마세요. 이 화면은 투자 조언이 아니라 공개 통계를 모아 보여주는 도구입니다.</li>
+<li><b>실거래가격지수(월간)</b>는 부동산원 API에서 제공되지 않아 넣지 못했습니다.</li>
+</ul></details>
+    <div id="sgSummary" hidden></div>
+    <div id="sgHero" class="sghero"></div>
+    <p class="fresh note"></p>
+  </section>
+
+  <section id="help" class="panel">
+    <div class="topbar"><button class="back" data-back="more" aria-label="뒤로"><i data-ic="back"></i></button><b>도움말</b><span></span></div>
+    <h3>용어 사전</h3>
+    <table class="gloss">
+      <tr><th>용어</th><th>뜻</th></tr>
+      <tr><td>실거래가</td><td>국토교통부에 신고된 실제 계약 가격. 계약 후 30일 안에 신고하므로 최근 1~2개월은 계속 늘어남</td></tr>
+      <tr><td>계약일 기준</td><td>이 앱의 월 구분은 신고일이 아니라 계약한 날짜 기준</td></tr>
+      <tr><td>해제거래</td><td>계약 후 취소된 거래. 국토부 자료에 '해제'로 표시되며 이 앱은 모두 뺌</td></tr>
+      <tr><td>중위가(중앙값)</td><td>가격을 줄 세웠을 때 한가운데 값. 평균보다 극단값에 덜 흔들림</td></tr>
+      <tr><td>전용면적(㎡)</td><td>현관 안쪽 실제 사용 면적. 84㎡ ≈ 국민평형(옛 34평형). 비교할 때 반올림해 같은 값끼리 묶음</td></tr>
+      <tr><td>호가</td><td>매물로 내놓은 희망 가격. 실제 거래가가 아님</td></tr>
+      <tr><td>괴리율</td><td>(호가 중앙값 − 최근 3개월 실거래 중앙값) ÷ 실거래 중앙값. +면 호가가 실거래보다 높음</td></tr>
+      <tr><td>믿을 만함</td><td>호가 출처 2곳 이상, 출처별 호가 중앙값 차이 5% 이내</td></tr>
+      <tr><td>매매·전세 가격지수</td><td>한국부동산원 주간 지수. 기준 시점=100, 방향과 변동률을 봄</td></tr>
+      <tr><td>주간 변동률</td><td>이번 주 지수 ÷ 지난주 지수 − 1</td></tr>
+      <tr><td>매매수급지수</td><td>중개업소 설문 기반 매수·매도 심리(0~200). 100 초과 = 사려는 사람이 많음</td></tr>
+      <tr><td>전세수급지수</td><td>전세 수요·공급 심리. 높으면 전세가 오를 압력</td></tr>
+      <tr><td>권역</td><td>수급지수 단위. 서울 도심·동북·서북·서남·동남권, 경기 경부1권(분당)·경부2권(수지·기흥·영통) 등</td></tr>
+      <tr><td>기준금리</td><td>한국은행이 정하는 정책금리(월말 값)</td></tr>
+      <tr><td>주담대 금리</td><td>예금은행 주택담보대출 신규취급액 기준 평균 금리(한국은행, 한 달 늦게 발표)</td></tr>
+      <tr><td>최대 매수가</td><td>괴리율 탭에 적는 2027년 초·2028년 초 살 수 있는 가격. 호가 중앙값과 단순 비교(세금·대출 미반영)</td></tr>
+    </table>
+    <h3>자동 갱신 일정 (맥미니)</h3>
+    <table class="gloss">
+      <tr><th>언제</th><th>무엇</th><th>범위</th></tr>
+      <tr><td>매일 05:30</td><td>국토부 실거래가</td><td>최근 3개월 다시 받기(늦게 들어온 신고 채움)</td></tr>
+      <tr><td>매일 05:30</td><td>청약홈 분양</td><td>최근 1년 서울·경기 공고 중 우리 지역</td></tr>
+      <tr><td>매일 05:30</td><td>한국은행 ECOS 금리</td><td>기준금리·주담대 금리</td></tr>
+      <tr><td>매일 05:30</td><td>직방 호가</td><td>대상 단지 약 165곳 매매 매물</td></tr>
+      <tr><td>일요일 05:30</td><td>호갱노노 호가</td><td>직방과 같은 매물이라 겹치는 것은 한 번만 셈</td></tr>
+      <tr><td>금요일 05:30</td><td>한국부동산원 R-ONE</td><td>주간 매매·전세 지수, 수급지수(목요일 발표분)</td></tr>
+      <tr><td>직접</td><td>네이버 호가</td><td>괴리율 탭에서 CSV 올리기(자동 수집 안 함)</td></tr>
+    </table>
+    <h3>데이터 출처</h3>
+    <ul class="links">
+      <li><a href="https://rt.molit.go.kr/" target="_blank">국토교통부 실거래가 공개시스템</a> · <a href="https://www.data.go.kr/" target="_blank">공공데이터포털(API)</a></li>
+      <li><a href="https://www.reb.or.kr/r-one/" target="_blank">한국부동산원 R-ONE</a></li>
+      <li><a href="https://ecos.bok.or.kr/" target="_blank">한국은행 ECOS</a></li>
+      <li><a href="https://www.applyhome.co.kr/" target="_blank">청약홈</a></li>
+      <li><a href="https://www.zigbang.com/" target="_blank">직방</a> · <a href="https://hogangnono.com/" target="_blank">호갱노노</a></li>
+    </ul>
+    <p class="note">이 앱은 공개 통계를 모아 보여주는 도구이며 투자 조언이 아닙니다.</p>
+    <p class="fresh note"></p>
+  </section>
+</main>
+<button class="cmpbar" id="cmpBar" hidden><span id="cmpText"></span><span class="go">→</span></button>
+<div class="sheet-bg" id="sheetBg"></div>
+<div class="sheet" id="sheet" role="dialog" aria-label="이 숫자는 어디서?"><div class="grab"></div><h4 id="shName">이 숫자는 어디서?</h4><div class="val" id="shVal"></div><div class="flow" id="shFlow"></div><button class="close" id="shClose">닫기</button></div>
+<div class="sheet src" id="srcSheet" role="dialog" aria-label="자료 출처"><div class="grab"></div><h3>자료 출처</h3><p class="gsub">맥미니가 매일 새벽 자동으로 받아 와요.</p><div id="srcList"></div><p class="fresh srcfresh"></p><button class="close" id="srcClose">닫기</button></div>
+<div class="sheet src" id="infoSheet" role="dialog" aria-label="안내">
+  <div class="grab"></div><h3>안내</h3>
+  <div class="menu imenu">
+    <button id="openGuide"><span class="ic"><i data-ic="help"></i></span><span><b>사용법·홈 화면 추가 다시 보기</b><small>처음 열었을 때 나온 안내</small></span><i data-ic="chev" class="chev"></i></button>
+    <button id="favOpen"><span class="ic"><i data-ic="pin"></i></span><span><b>관심 지역 고르기</b><small>추천 단지를 이 지역부터 보여 줘요</small></span><i data-ic="chev" class="chev"></i></button>
+    <button id="srcOpen"><span class="ic"><i data-ic="db"></i></span><span><b>자료 출처</b><small>어디서 언제 받아 오는지</small></span><i data-ic="chev" class="chev"></i></button>
+    <button id="csvOpen"><span class="ic"><i data-ic="doc"></i></span><span><b>네이버 CSV 가져오기</b><small>직접 확인한 네이버 호가를 표로 올리기</small></span><i data-ic="chev" class="chev"></i></button>
+  </div>
+  <div class="csvbox" id="csvBox" hidden>
+    <input type="file" id="csvFile" accept=".csv,text/csv">
+    <div class="csvrow"><button id="csvGo" class="mlink pri">올리기</button><a class="mlink" href="/templates/naver_listings_template.csv" download>빈 양식 받기</a></div>
+    <p id="csvMsg" class="note"></p><div id="unmatched" class="note"></div>
+  </div>
+  <p class="mfoot" id="moreFoot"></p>
+  <button class="close" id="infoClose">닫기</button>
 </div>
-<script>
-(() => {
-  const b64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
-  const tob64 = (u) => btoa(String.fromCharCode(...u));
-  const STORE = 'budongsan-key';
-  let RAW = null;
-  async function derive(pw, meta) {
-    const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(pw), 'PBKDF2', false, ['deriveBits']);
-    return new Uint8Array(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: b64(meta.salt), iterations: meta.iter }, base, 256));
-  }
-  async function unseal(raw, buf) {
-    const k = await crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['decrypt']);
-    const u = new Uint8Array(buf);
-    const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: u.slice(0, 12) }, k, u.slice(12));
-    const txt = await new Response(new Blob([pt]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
-    return JSON.parse(txt);
-  }
-  const bin = (u) => fetch(u, { cache: 'no-cache' }).then((r) => { if (!r.ok) throw new Error('파일 없음 ' + u); return r.arrayBuffer(); });
-
-  function start(core) {
-    const S = core, realFetch = window.fetch.bind(window), chunks = {};
-    const RO = '공개판은 보기 전용이에요. ★ 넣기·빼기, 예산 바꾸기, 파일 올리기는 테일스케일 주소에서 해 주세요.';
-    const J = (x, status = 200) => new Response(JSON.stringify(x), { status, headers: { 'Content-Type': 'application/json' } });
-    const chunk = (zid) => (chunks[zid] ||= bin(`c/${zid}.bin`).then((b) => unseal(RAW, b)).catch(() => null));
-    const zidOf = (key) => { key = String(key); if (key.startsWith('z')) return { zid: Number(key.slice(1)) }; const w = S.watch.find((x) => String(x.id) === key); return w ? { zid: w.zid, area: w.area } : null; };
-    const nospace = (s) => String(s || '').replace(/\s/g, '');
-    async function answer(url) {
-      const u = new URL(url, location.href), p = u.pathname, q = u.searchParams;
-      if (p === '/api/compare') return J((q.get('r') || '').split(',').filter(Boolean).slice(0, 4).map((l) => S.compare[l]).filter(Boolean));
-      if (p === '/api/signals') return J(S.signals[q.get('region') || '서울'] || S.signals['서울']);
-      if (p === '/api/complex-search') {
-        const n = nospace(q.get('q'));
-        const found = !n ? [] : S.complexes.filter((c) => nospace(c.name + c.molit_name + c.dong + c.region).includes(n)).slice(0, 20).map((c) => ({ ...c, watched: c.areas.some((a) => a.watchId) }));
-        const pending = n ? S.pending.filter((x) => nospace((x.molit_name || '') + (x.dong || '')).includes(n)).slice(0, 5) : [];
-        return J(q.get('v') === '2' ? { found, pending } : found);
-      }
-      let m = p.match(/^\/api\/watch\/([^/]+)\/detail$/);
-      if (m) {
-        const z = zidOf(decodeURIComponent(m[1])); if (!z) return J({ error: '없는 단지' }, 404);
-        const c = await chunk(z.zid), a = q.get('area') || z.area || '';
-        const d = c && c.detail[a];
-        return d ? J(d) : J({ error: '공개판에 이 평형 자료가 없어요. 테일스케일 주소에서 열어 주세요.' }, 404);
-      }
-      if (p === '/api/similar') {
-        const z = zidOf(q.get('complex')); const c = z && await chunk(z.zid); const s = c && c.similar[q.get('area')];
-        return s ? J(s) : J({ error: '자료 없음' }, 404);
-      }
-      const key = p + (u.search || '');
-      if (key in S.api) return J(S.api[key]);
-      if (p in S.api && !u.search) return J(S.api[p]);
-      return J({ error: '공개판에서는 이 조건을 미리 만들어 두지 않았어요. 테일스케일 주소에서 열어 주세요.' }, 404);
-    }
-    window.fetch = (input, opt = {}) => {
-      const url = typeof input === 'string' ? input : input.url;
-      if (!new URL(url, location.href).pathname.startsWith('/api/')) return realFetch(input, opt);
-      if ((opt.method || 'GET').toUpperCase() !== 'GET') { alert(RO); return Promise.reject(new Error('read-only')); }
-      return answer(url);
-    };
-    window.addEventListener('unhandledrejection', (e) => { if (e.reason?.message === 'read-only') e.preventDefault(); });
-    document.getElementById('lock').remove();
-    const st = document.createElement('style'); st.textContent = S.css; document.head.appendChild(st);
-    document.body.innerHTML = S.html;
-    const when = new Date(S.generatedAt).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
-    const lk = document.createElement('p'); lk.id = 'lockrow';
-    lk.style.cssText = 'margin:28px 0 8px;text-align:center;font-size:12px;color:#8b95a1';
-    lk.innerHTML = `${when} 자료 · <button id="relock" style="font:inherit;color:inherit;background:none;border:0;text-decoration:underline;padding:6px;cursor:pointer">잠그기</button>`;
-    const foot = document.getElementById('moreFoot');
-    if (foot) foot.innerHTML = `${when} 자료 · <button id="relock">잠그기</button>`; else document.getElementById('more')?.appendChild(lk);
-    (document.getElementById('relock') || {}).onclick = () => { localStorage.removeItem(STORE); sessionStorage.removeItem(STORE); location.reload(); };
-    const s = document.createElement('script'); s.type = 'module'; s.textContent = S.js; document.body.appendChild(s);
-  }
-
-  async function tryOpen(raw) { RAW = raw; const core = await unseal(raw, await bin('app.bin')); start(core); }
-  const saved = localStorage.getItem(STORE) || sessionStorage.getItem(STORE);
-  if (saved) tryOpen(b64(saved)).catch(() => { localStorage.removeItem(STORE); sessionStorage.removeItem(STORE); });
-  document.getElementById('lf').onsubmit = async (e) => {
-    e.preventDefault();
-    const go = document.getElementById('go'), err = document.getElementById('err');
-    go.disabled = true; go.textContent = '여는 중…'; err.textContent = '';
-    const keep = document.getElementById('remember').checked;
-    try {
-      const meta = await fetch('meta.json', { cache: 'no-cache' }).then((r) => r.json());
-      const raw = await derive(document.getElementById('pw').value, meta);
-      await tryOpen(raw);
-      (keep ? localStorage : sessionStorage).setItem(STORE, tob64(raw));
-    } catch (x) {
-      err.textContent = /decrypt|operation/i.test(String(x?.name || x)) || x?.name === 'OperationError' ? '비밀번호를 다시 확인해 주세요.' : '열지 못했어요: ' + (x?.message || x);
-      go.disabled = false; go.textContent = '열기';
-    }
-  };
-})();
-</script>
+<div class="sheet-bg" id="guideBg"></div>
+<div class="sheet guide" id="guide" role="dialog" aria-label="사용법">
+  <div class="grab"></div>
+  <div id="gStep1">
+    <img class="glogo" src="icon.svg" alt="">
+    <h3>홈 화면에 추가하면<br>앱처럼 바로 열려요</h3>
+    <p class="gsub">비밀번호도 다시 묻지 않아요</p>
+    <ol id="gSteps"></ol>
+    <button class="gpri" id="gInstall" hidden>홈 화면에 추가</button>
+    <p class="gtip" id="gTip"></p>
+    <button class="gsec" id="gNext">다음: 사용법 보기</button>
+    <button class="glater" id="gLater">나중에 할게요</button>
+  </div>
+  <div id="gStep2">
+    <h3>이렇게 쓰면 돼요</h3>
+    <ul class="gusage">
+      <li><b>오늘</b>어제 이후 관심 단지에서 바뀐 것과 지금 시장을 한눈에 봐요.</li>
+      <li><b>지역</b>9개 묶음을 이번 주·2년·호가 차이로 견줘요. 두 곳 이상 체크하면 겹쳐서 비교해요.</li>
+      <li><b>관심</b><span id="gWatch">★ 단지마다 예산 안 매물과 실거래를 봐요.</span></li>
+      <li><b>내 돈</b>모은 돈과 대출 규정으로 살 수 있는 집값을 계산해요.</li>
+    </ul>
+    <button class="gpri" id="gClose">시작하기</button>
+    <p class="gtip center">오른쪽 위 ⓘ에서 다시 볼 수 있어요</p>
+  </div>
+  <div id="gMoney" hidden>
+        <h3>모은 돈부터 알려 주세요</h3>
+    <p class="gsub">살 수 있는 집값을 계산해서 단지마다 '예산 안' 매물을 골라 드려요. 이 폰에만 저장돼요.</p>
+    <div class="mform gform">
+      <label><span>모은 현금</span><input id="fCash" type="number" inputmode="decimal" step="0.1" min="0" placeholder="예: 5"><em>억</em></label>
+      <div class="mrow"><span>생애 첫 집</span><div class="seg" id="fFirst"><button data-v="1" class="on">네</button><button data-v="0">아니요</button></div></div>
+      <label><span>부부 연소득<small>선택</small></span><input id="fInc" type="number" inputmode="numeric" step="100" min="0" placeholder="안 넣어도 돼요"><em>만원</em></label>
+    </div>
+    <p class="gres" id="fRes"></p>
+    <button class="gpri" id="fMoneyNext">다음</button>
+    <button class="glater" id="fMoneySkip">건너뛰기</button>
+  </div>
+  <div id="gGroups" hidden>
+    <p class="gstep">1/2</p>
+    <h3>관심 있는 지역을 골라 주세요</h3>
+    <p class="gsub">여러 곳 골라도 돼요. 추천 단지를 이 지역부터 보여 드려요.</p>
+    <div class="gchips" id="fGroups"></div>
+    <button class="gpri" id="fGroupsNext">다음</button>
+    <button class="glater" id="fGroupsSkip">건너뛰기</button>
+  </div>
+  <div id="gRec" hidden>
+    <p class="gstep">2/2</p>
+    <h3 id="fRecT">내 예산으로 볼 만한 단지</h3>
+    <p class="gsub" id="fRecSub">☆를 누르면 관심에 넣고 매일 호가를 모아요.</p>
+    <div class="glist" id="fRec"></div>
+    <button class="gpri" id="fDone">시작하기</button>
+  </div>
+</div>
+<nav class="bottom">
+  <button class="tab on" data-tab="today"><i data-ic="trend"></i>오늘</button>
+  <button class="tab" data-tab="region"><i data-ic="map"></i>지역</button>
+  <button class="tab" data-tab="watch"><i data-ic="star"></i>관심<span class="ndot" id="watchDot" hidden></span></button>
+  <button class="tab" data-tab="money"><i data-ic="wallet"></i>내 돈</button>
+</nav>
+<script src="open.js"></script>
+<div class="mapsheet" id="mapSheet" role="dialog" aria-label="지도">
+  <div class="topbar"><button class="back" id="msClose" aria-label="닫기"><i data-ic="back"></i></button><b id="msTitle">지도</b><span></span></div>
+  <div class="mapbox" id="msMap"></div>
+  <div class="mapcard" id="msCard"></div>
+</div>
 </body>
 </html>
