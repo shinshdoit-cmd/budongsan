@@ -1222,8 +1222,8 @@ function injectBrand() {
 function openInfo() { $('#csvBox').hidden = true; $('#guideBg').classList.add('on'); $('#infoSheet').classList.add('on'); }
 function closeInfo() { $('#infoSheet').classList.remove('on'); $('#guideBg').classList.remove('on'); }
 $('#infoClose').onclick = closeInfo;
-$('#csvOpen').hidden = PUB;   // 잠금판은 보기 전용이라 올리기 없음
-$('#csvOpen').onclick = () => { $('#csvBox').hidden = !$('#csvBox').hidden; if (!$('#csvBox').hidden) loadUnmatched(); };
+if ($('#csvOpen')) $('#csvOpen').hidden = PUB;   // 공개판에는 버튼 자체가 없음
+if ($('#csvOpen')) $('#csvOpen').onclick = () => { $('#csvBox').hidden = !$('#csvBox').hidden; if (!$('#csvBox').hidden) loadUnmatched(); };
 $('#csvGo').onclick = uploadCsv;
 
 // ---------- ④ 내 돈: 살 수 있는 집값 = 현금 + 기타 대출 + 주담대 − 부대비용 (모든 입력은 이 기기 localStorage에만) ----------
