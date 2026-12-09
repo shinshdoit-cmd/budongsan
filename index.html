@@ -131,6 +131,15 @@
   </section>
 
   <section id="watch" class="panel phone">
+    <div class="seg wview" id="wView"><button data-v="list" class="on">목록</button><button data-v="map">지도</button></div>
+    <div id="wMapView" hidden>
+      <div class="wmap"><div class="wmap-in" id="wMapIn"></div>
+        <button class="wmap-me" id="wMapMe" aria-label="내 위치로">◎</button>
+        <p class="wmap-tip" id="wMapTip" hidden></p>
+        <div class="wmap-card" id="wMapCard" hidden></div>
+      </div>
+      <p class="note wmap-legend" id="wMapLegend"></p>
+    </div>
     <h2 class="title wtitle" id="wTitle">&nbsp;</h2>
     <div class="wbar"><button class="wbud" id="wBud"></button><label class="sortsel">정렬 <select id="wSortSel"><option value="budget">예산 안 매물 많은 순</option><option value="gap">호가가 실거래에 가까운 순</option><option value="station">역별</option></select></label></div>
     <details class="wchg" id="wChg" hidden><summary id="wChgS"></summary><div id="wChgList"></div></details>
@@ -140,6 +149,7 @@
     <div class="seg" id="wSort" hidden><button data-s="budget" class="on" id="wSortBudget">15억 안 매물순</button><button data-s="gap">호가 차이순</button><button data-s="station">역별</button></div>
     <div class="legend" id="wLegend" hidden></div>
     <div id="wCards"></div>
+    <div id="wReq"></div>
     <details class="nolist" id="wEmpty"></details>
     <div class="sec" id="wRecT">내 예산으로 볼 만한 단지 <small>☆ 누르면 바로 관심</small></div>
     <div class="hscroll" id="wRec"></div>

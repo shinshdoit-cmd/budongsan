@@ -42,7 +42,7 @@ async function init() {
     // 숨겨진 탭에서 지도를 만들면 크기가 0으로 잡혀 한반도 전체가 보인다 → 탭이 보일 때 처음 그리고, 다시 열면 크기·범위를 맞춘다
     if (b.dataset.tab === 'gu') { if (!loaded.gu) { loaded.gu = true; loadGu(); } else refreshMap('guMap'); }
     if (b.dataset.tab === 'trades' && !loaded.trades) { loaded.trades = true; loadTrades(); }
-    if (b.dataset.tab === 'watch') { loadWatch(); seenChanges(); }
+    if (b.dataset.tab === 'watch') { setWatchView(localStorage.getItem('watchView') || 'list'); seenChanges(); }
     if (b.dataset.tab === 'signals') loadSignals();
     if (b.dataset.tab === 'today') loadToday();
     if (b.dataset.tab === 'money') loadMoney();
@@ -641,7 +641,7 @@ async function loadWatch() {
   const lo = Math.floor(Math.min(...vals) / 10000) * 10000, hi = Math.ceil(Math.max(...vals) / 10000) * 10000;
   watchState.scale = [lo, hi];
   if (!changes) changes = await get('/api/changes').catch(() => null);
-  renderWatch(); renderRec(); renderWatchChanges();
+  renderWatch(); renderRec(); renderWatchChanges(); renderWatchReq();
 }
 const gapBadge = (g) => g == null ? '<span class="badge2">실거래 없음</span>' : `<span class="badge2 ${g >= 0.05 ? 'hi' : g <= -0.02 ? 'lo' : ''}">호가 ${g > 0 ? '+' : ''}${(g * 100).toFixed(1)}%</span>`;
 // 공통 눈금 막대: 분홍 = 호가 범위, 빨간 짧은 선 = 호가 중앙, 파란 점 = 실거래, 점선 = 예산(또는 기준값)
@@ -1514,3 +1514,158 @@ const DETAIL_MAP_POS = 'chart';
   else if (DETAIL_MAP_POS === 'chart') $('#dChart').after(blk);
   else { blk.querySelector('.sec').hidden = true; $('#detail .topbar').after(blk); }
 })();
+
+// ======================================================================
+// 관심 탭 '목록 / 지도'(2026-12-09 사용자 결정): 수집 중인 단지를 가격 핀으로, 핀 카드에서 평형별 ☆
+// - 핀 값: 84㎡에 가까운 평형의 가장 싼 호가(없으면 실거래, '실' 표시). 내 돈을 넣었으면 예산 안 매물이 있는 단지는 파란 핀. ★ 단지는 노란 테두리
+// - 맥미니 앱만: 확대하면 자료 없는 아파트(카카오 장소)도 회색 핀 → 단지 단위 ☆ → 다음 새벽부터 직방 번호 찾기·호가 수집
+// ======================================================================
+const wm = { map: null, data: null, ovs: [], cl: null, gray: [], grayKey: '', me: null, sel: null, st: null };
+const wmNorm = (s) => String(s || '').replace(/\s|아파트|APT|[()\[\]·,.-]|단지|마을|주공|타운/gi, '').toLowerCase();
+const wmNums = (s) => (String(s || '').match(/\d+/g) || []).map(Number).join(',');
+function setWatchView(v) {
+  localStorage.setItem('watchView', v);
+  $('#watch').classList.toggle('mapmode', v === 'map');
+  $('#wMapView').hidden = v !== 'map';
+  document.querySelectorAll('#wView button').forEach((b) => b.classList.toggle('on', b.dataset.v === v));
+  if (v === 'map') openWatchMap(); else loadWatch();
+}
+$('#wView').onclick = (e) => { const b = e.target.closest('button'); if (b) setWatchView(b.dataset.v); };
+// 단지 핀 값: 84㎡에 가장 가까운 평형
+function wmPrice(c) {
+  const by84 = (arr) => [...arr].sort((a, b) => Math.abs(a.area - 84) - Math.abs(b.area - 84))[0];
+  const a = by84(c.areas.filter((x) => x.askMin != null));
+  if (a) return { v: a.askMin, trade: false };
+  const t = by84(c.areas.filter((x) => x.tradeMedian != null || x.lastTrade));
+  return t ? { v: t.tradeMedian ?? t.lastTrade.price, trade: true } : null;
+}
+const wmInB = (c) => { const B = budgetFor(c.region); return B != null && c.areas.some((a) => a.askMin != null && a.askMin <= B); };
+const wmStar = (c) => c.areas.some((a) => a.watchId);
+async function openWatchMap() {
+  const box = $('#wMapIn');
+  $('#wMapLegend').innerHTML = '핀 = 84㎡에 가까운 평형의 가장 싼 호가(<i>실</i> = 매물이 없어 실거래) · <b style="color:#257de0">파란 핀</b> = 예산 안 매물 있음 · 노란 테두리 = ★' + (PUB ? '' : ' · 더 확대하면 자료 없는 아파트도 회색으로');
+  if (!cfg?.kakaoJsKey) return mapFail(box, new Error('지도 키가 없어요'));
+  try { [wm.data] = await Promise.all([get('/api/map-complexes'), loadKakao()]); } catch (e) { return mapFail(box, e); }
+  await new Promise(requestAnimationFrame);
+  if (!wm.map) {
+    const c0 = JSON.parse(localStorage.getItem('wmCenter') || 'null');
+    wm.map = new kakao.maps.Map(box, { center: new kakao.maps.LatLng(c0?.[0] ?? 37.47, c0?.[1] ?? 127.06), level: c0?.[2] ?? 8 });
+    kakao.maps.event.addListener(wm.map, 'idle', () => { const c = wm.map.getCenter(); localStorage.setItem('wmCenter', JSON.stringify([c.getLat(), c.getLng(), wm.map.getLevel()])); wmGray(); });
+    kakao.maps.event.addListener(wm.map, 'click', () => wmClose());
+  } else wm.map.relayout();
+  wmPins(); wmGray(true); tried('bigmap');
+}
+function wmPins() {
+  wm.cl?.clear(); wm.ovs.forEach((o) => o.ov.setMap(null)); wm.ovs = [];
+  for (const c of wm.data.complexes) {
+    const p = wmPrice(c), star = wmStar(c);
+    const el = pinEl(`${star ? '★ ' : ''}${p ? eok(p.v) + (p.trade ? '<i>실</i>' : '') : esc(c.name.slice(0, 6))}`, `wp${wmInB(c) ? ' inb' : ''}${star ? ' star' : ''}`);
+    el.addEventListener('click', (ev) => { ev.stopPropagation(); wmSelect({ kind: 'c', c }); });
+    wm.ovs.push({ el, key: 'c' + c.zid, ov: new kakao.maps.CustomOverlay({ position: new kakao.maps.LatLng(c.lat, c.lng), content: el, yAnchor: 1.3, zIndex: star ? 3 : 1 }) });
+  }
+  // 지도에서 ★한 '자료 없는' 아파트(맥미니): 노란 테두리 회색 핀
+  for (const r of (wm.data.requests || []).filter((x) => x.state !== 'done')) {
+    const el = pinEl(`★ ${esc(r.name.slice(0, 8))}`, 'gray star');
+    el.addEventListener('click', (ev) => { ev.stopPropagation(); wmSelect({ kind: 'r', r }); });
+    wm.ovs.push({ el, key: 'r' + r.place_id, ov: new kakao.maps.CustomOverlay({ map: wm.map, position: new kakao.maps.LatLng(r.lat, r.lng), content: el, yAnchor: 1.3, zIndex: 3 }) });
+  }
+  wm.cl = new kakao.maps.MarkerClusterer({ map: wm.map, averageCenter: true, minLevel: 6, gridSize: 60, minClusterSize: 2, texts: (n) => `${n}곳`, calculator: [999],
+    styles: [{ width: '46px', height: '46px', lineHeight: '46px', borderRadius: '23px', background: 'rgba(37,125,224,.92)', color: '#fff', textAlign: 'center', fontWeight: '700', fontSize: '13px', border: '2px solid #fff', boxShadow: '0 2px 6px rgba(0,0,0,.25)' }] });
+  wm.cl.addMarkers(wm.ovs.filter((o) => o.key[0] === 'c').map((o) => o.ov));
+}
+// 자료 없는 아파트(맥미니 앱만): 충분히 확대했을 때 화면 안 '아파트'를 카카오 장소에서 찾아 회색 핀
+function wmGray(force) {
+  if (!wm.data?.canRequest || !wm.map) return;
+  const lv = wm.map.getLevel(), tip = $('#wMapTip');
+  if (lv > 5) { wm.gray.forEach((g) => g.ov.setMap(null)); wm.gray = []; wm.grayKey = ''; tip.hidden = false; tip.textContent = '더 확대하면 자료 없는 아파트도 보여요'; return; }
+  tip.hidden = true;
+  const b = wm.map.getBounds(), key = b.toString();
+  if (!force && key === wm.grayKey) return; wm.grayKey = key;
+  const ps = new kakao.maps.services.Places(), found = [];
+  const done = () => {
+    if (wm.grayKey !== key) return;
+    wm.gray.forEach((g) => g.ov.setMap(null)); wm.gray = [];
+    const have = wm.data.complexes, reqs = new Set((wm.data.requests || []).map((r) => r.place_id));
+    const near = (p, c, m) => { const dy = (p.y - c.lat) * 111000, dx = (p.x - c.lng) * 88000; return dx * dx + dy * dy < m * m; };
+    for (const p of found) {
+      if (reqs.has(p.id)) continue;
+      const n = wmNorm(p.place_name);
+      if (have.some((c) => near(p, c, 70) || (near(p, c, 250) && n && wmNums(c.name) === wmNums(p.place_name) && (wmNorm(c.name).includes(n) || n.includes(wmNorm(c.name)))))) continue;
+      const el = pinEl(esc(p.place_name.slice(0, 8)), 'gray');
+      el.addEventListener('click', (ev) => { ev.stopPropagation(); wmSelect({ kind: 'p', p }); });
+      wm.gray.push({ p, ov: new kakao.maps.CustomOverlay({ map: wm.map, position: new kakao.maps.LatLng(p.y, p.x), content: el, yAnchor: 1.3, zIndex: 0 }) });
+    }
+  };
+  const page = (pg) => ps.keywordSearch('아파트', (res, st, pag) => {
+    if (wm.grayKey !== key) return;
+    if (st === kakao.maps.services.Status.OK) for (const p of res) if (/(^|> )아파트$/.test(p.category_name) && !found.some((x) => x.id === p.id)) found.push(p);
+    if (st === kakao.maps.services.Status.OK && pag?.hasNextPage && pg < 3) page(pg + 1); else done();
+  }, { bounds: b, page: pg, size: 15 });
+  page(1);
+}
+function wmClose() { $('#wMapCard').hidden = true; wm.sel = null; wm.st?.setMap(null); }
+async function wmSelect(x) {
+  wm.sel = x; const card = $('#wMapCard');
+  const lat = x.c?.lat ?? x.r?.lat ?? +x.p.y, lng = x.c?.lng ?? x.r?.lng ?? +x.p.x, name = x.c?.name ?? x.r?.name ?? x.p.place_name;
+  let body;
+  if (x.kind === 'c') {
+    const c = x.c, rows = c.areas.filter((a) => a.askCount || a.tradeMedian != null || a.lastTrade || a.watchId);
+    body = `<div class="wname">${esc(c.name)}</div><div class="wsub">${esc(c.region)} ${esc(c.dong || '')}</div><p class="stline" id="wmSt"></p>
+      <div class="wmrows">${rows.map((a) => `<div class="wmrow"><b>${a.area}㎡</b><span><small>가장 싼 호가</small>${a.askMin != null ? `<b class="${budgetFor(c.region) != null && a.askMin <= budgetFor(c.region) ? 'down' : ''}">${eok(a.askMin)}</b> <small style="display:inline">${a.askCount}개</small>` : '<span class="faint">매물 없음</span>'}</span>
+        <span><small>실거래</small>${a.tradeMedian != null ? eok(a.tradeMedian) : a.lastTrade ? `${eok(a.lastTrade.price)} <small style="display:inline">${md(a.lastTrade.date)}</small>` : '–'}</span>
+        <button class="addbtn${a.watchId ? ' on' : ''}" data-wmstar="${c.zid}|${a.area}" data-wid="${a.watchId ?? ''}" aria-label="${a.area}㎡ 관심 ${a.watchId ? '빼기' : '넣기'}">${a.watchId ? '★' : '☆'}</button></div>`).join('') || '<p class="note">이 단지는 아직 매물·실거래 자료가 없어요.</p>'}</div>
+      <button class="mlink pri wmopen" id="wmOpen">단지 자세히 보기 ›</button>`;
+  } else if (x.kind === 'r') {
+    const r = x.r, msg = { waiting: '★ 했어요 · 내일 새벽 05:30부터 직방에서 찾아 호가를 모아요', matched: '직방에서 찾았어요 · 매물이 모이면 관심 목록에 84㎡에 가까운 평형으로 들어가요', nomatch: '매물 자료를 못 찾았어요 · 실거래만 볼 수 있어요', done: '관심 목록에 들어갔어요' }[r.state] || '';
+    body = `<div class="wname">${esc(r.name)}</div><div class="wsub">${esc(r.address || r.region || '')}</div><p class="stline" id="wmSt"></p>
+      <p class="wmstate">${msg}</p><button class="mlink" id="wmReqDel">★ 빼기</button>`;
+  } else {
+    const p = x.p;
+    body = `<div class="wname">${esc(p.place_name)}</div><div class="wsub">${esc(p.road_address_name || p.address_name)}</div><p class="stline" id="wmSt"></p>
+      <p class="wmstate">아직 자료 없음 · ★하면 내일 새벽부터 모아요</p><button class="mlink pri" id="wmReqAdd">☆ 관심에 넣기</button>`;
+  }
+  card.innerHTML = `<button class="mc-x" id="wmX" aria-label="닫기">×</button>${body}`; card.hidden = false;
+  $('#wmX').onclick = wmClose;
+  $('#wmOpen') && ($('#wmOpen').onclick = () => openDetail('z' + x.c.zid));
+  card.querySelectorAll('[data-wmstar]').forEach((b) => b.onclick = async () => {
+    const [z, area] = b.dataset.wmstar.split('|');
+    const r = b.dataset.wid ? await fetch('/api/watch/' + b.dataset.wid, { method: 'DELETE' }).then((y) => y.json()).catch(() => null)
+      : await fetch('/api/watch', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ zigbang_id: z, area }) }).then((y) => y.json()).catch(() => null);
+    if (!r || r.error) return alert(r?.error || '저장하지 못했어요');
+    await wmRefresh(); const c = wm.data.complexes.find((y) => y.zid === Number(z)); if (c) wmSelect({ kind: 'c', c });
+    watchState.data = null; region.watched?.[b.dataset.wid ? 'delete' : 'add'](`${z}|${area}`);
+  });
+  $('#wmReqAdd') && ($('#wmReqAdd').onclick = () => {
+    const p = x.p, btn = $('#wmReqAdd'); btn.disabled = true; btn.textContent = '넣는 중…';
+    new kakao.maps.services.Geocoder().coord2RegionCode(p.x, p.y, async (res, st) => {
+      const b = st === kakao.maps.services.Status.OK && res.find((y) => y.region_type === 'B');
+      if (!b) { btn.disabled = false; btn.textContent = '☆ 관심에 넣기'; return alert('위치(법정동)를 찾지 못했어요'); }
+      const r = await fetch('/api/watch-requests', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ place_id: p.id, name: p.place_name, address: p.road_address_name || p.address_name, lat: +p.y, lng: +p.x, b_code: b.code, r1: b.region_1depth_name, r2: b.region_2depth_name, r3: b.region_3depth_name }) }).then((y) => y.json()).catch(() => null);
+      if (!r || r.error) { btn.disabled = false; btn.textContent = '☆ 관심에 넣기'; return alert(r?.error || '저장하지 못했어요'); }
+      await wmRefresh(); wmGray(true); const q = wm.data.requests.find((y) => y.place_id === p.id); if (q) wmSelect({ kind: 'r', r: q });
+    });
+  });
+  $('#wmReqDel') && ($('#wmReqDel').onclick = async () => {
+    if (!confirm(`${x.r.name}을(를) 관심에서 뺄까요?`)) return;
+    await fetch('/api/watch-requests/' + x.r.id, { method: 'DELETE' }); await wmRefresh(); wmGray(true); wmClose();
+  });
+  const st = await nearStation(lat, lng);
+  if (wm.sel !== x || !st) return;
+  wm.st?.setMap(null); wm.st = stPin(wm.map, st); $('#wmSt') && ($('#wmSt').innerHTML = stText(st));
+}
+async function wmRefresh() { wm.data = await get('/api/map-complexes'); wmPins(); }
+$('#wMapMe').onclick = () => {
+  if (!navigator.geolocation || !wm.map) return alert('이 기기에서는 위치를 알 수 없어요');
+  navigator.geolocation.getCurrentPosition((p) => {
+    const ll = new kakao.maps.LatLng(p.coords.latitude, p.coords.longitude);
+    wm.me?.setMap(null); wm.me = new kakao.maps.CustomOverlay({ map: wm.map, position: ll, content: pinEl('', 'me'), zIndex: 9 });
+    wm.map.setLevel(5); wm.map.panTo(ll);
+  }, () => alert('위치 사용을 허락하면 내 주변을 보여 줘요'), { enableHighAccuracy: false, timeout: 10000 });
+};
+// 관심 목록 아래: 지도에서 ★한 '자료 모으는 중' 아파트(맥미니)
+async function renderWatchReq() {
+  if (PUB) return;
+  const rq = (await get('/api/watch-requests').catch(() => [])).filter((r) => r.state !== 'done');
+  const L = { waiting: '내일 새벽부터 찾아요', matched: '직방에서 찾음 · 매물 모으는 중', nomatch: '매물 자료를 못 찾음 · 실거래만' };
+  $('#wReq').innerHTML = rq.length ? `<div class="sec">지도에서 ★한 곳 <small>자료 모으는 중 ${rq.length}곳</small></div>` + rq.map((r) => `<div class="row"><span>${esc(r.name)} <small>${esc(r.region || '')}</small></span><span class="note">${L[r.state] || ''}</span></div>`).join('') : '';
+}
