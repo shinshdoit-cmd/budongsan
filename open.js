@@ -30,7 +30,7 @@
 
   function row(s) {
     const c = cBy[s.zid], p = pair(s.zid, s.area) || {};
-    return { id: sid(s.zid, s.area), name: c.name, station: '', region: c.region, area: s.area, zid: s.zid, lat: c.lat, lng: c.lng,
+    return { id: sid(s.zid, s.area), name: c.name, station: '', region: c.region, dong: c.dong, area: s.area, zid: s.zid, lat: c.lat, lng: c.lng,
       askCount: p.askCount || 0, askMedian: p.askMedian ?? null, askMin: p.askMin ?? null, askMax: null, askBins: p.askBins || null,
       tradeCount: p.tradeCount || 0, tradeMedian: p.tradeMedian ?? null, lastTrade: p.lastTrade || null, gap: p.gap ?? null,
       prevDate: p.prevDate || null, prevAskMedian: p.prevAskMedian ?? null, askChange: p.askChange ?? null };

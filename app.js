@@ -176,7 +176,7 @@ function renderSignalCards(d) {
   const s = last(d.sale), dm = last(d.demand), dm4 = d.demand?.[d.demand.length - 5], j = last(d.jeonse), b = last(d.baseRate), b2 = last(d.baseRate, 2), mo = last(d.mortgage), mo2 = last(d.mortgage, 2);
   const sum4 = (a) => a?.slice(-4).reduce((t, x) => t + (x.change || 0), 0);
   const s4 = sum4(d.sale), j4 = sum4(d.jeonse);
-  const wk = (p) => p ? `${p.slice(4)}주차` : '';
+  const wk = (p) => p ? weekLabel(weekDate(p)) : '';
   const mon = (p) => p ? `${+p.slice(4)}월` : '';
   const arrow = (x, eps = 0.0001) => x == null ? '' : x > eps ? '<span class="up">▲</span>' : x < -eps ? '<span class="down">▼</span>' : '<span class="flat">–</span>';
   const pc = (x) => x == null ? '–' : `${x > 0 ? '+' : ''}${x.toFixed(2)}%`;
@@ -323,20 +323,40 @@ const eok = (v, d = 1) => v == null ? '–' : `${+(v / 10000).toFixed(d)}억`;
 const goTab = (t) => (document.querySelector(`nav.bottom .tab[data-tab="${t}"]`) || document.querySelector(`.tab[data-tab="${t}"]`))?.click();
 const SERIES = ['var(--s1)', 'var(--s2)', 'var(--s3)', 'var(--s4)'];
 const WEEKN = ['첫째', '둘째', '셋째', '넷째', '다섯째'];
-const weekLabel = (w) => { if (!w) return ''; const [, m, d] = w.split('-').map(Number); return `${m}월 ${WEEKN[Math.ceil(d / 7) - 1]} 주`; };
+const weekLabel = (w) => { if (!w) return ''; const [, m, d] = w.split('-').map(Number); return `${m}월 ${WEEKN[Math.ceil(d / 7) - 1]} 주(${m}.${d})`; };
 // 받침이 있으면 '은', 없으면 '는'
 const eun = (w) => { const c = w.charCodeAt(w.length - 1); return c >= 0xac00 && c <= 0xd7a3 && (c - 0xac00) % 28 ? '은' : '는'; };
 const shortName = (s) => s.replace(/구$/, '');
 const floorTxt = (f) => /^\d+$/.test(String(f)) ? `${f}층` : f ? `${f}층` : '–';
 const md = (d) => d ? `${+d.slice(5, 7)}.${+d.slice(8, 10)}` : '';
+// 단지 이름은 어디서나 하나로: 짧고 흔한 이름(예: 동부)은 동 이름을 붙인다(2026-12-10)
+const cname = (name, dong) => { name = String(name || ''); return dong && name.replace(/\(.*?\)/g, '').length <= 3 && !name.startsWith(dong) ? `${dong} ${name}` : name; };
+// 같은 평형의 가장 싼 호가가 최근 실거래와 15% 이상 다르면 '확인 필요'(잘못 올라온 매물이거나 다른 조건일 수 있음)
+const chkGap = (ask, trade) => ask != null && trade ? Math.abs(ask / trade - 1) >= 0.15 : false;
+const chkTag = (ask, trade) => chkGap(ask, trade) ? `<span class="chk" title="가장 싼 호가가 최근 실거래와 15% 넘게 달라요. 매물 조건을 확인해 보세요">확인 필요</span>` : '';
+// 부동산원 주간 회차(YYYYWW) → 그 주 월요일 날짜
+const weekDate = (p) => { if (!p) return null; const y = +p.slice(0, 4), w = +p.slice(4), j4 = new Date(Date.UTC(y, 0, 4)), mon = new Date(j4 - ((j4.getUTCDay() + 6) % 7) * 864e5 + (w - 1) * 7 * 864e5); return mon.toISOString().slice(0, 10); };
 
 // 탭 버튼이 없는 화면(비교·상세·데이터 연결)을 연다
 function showPanel(id, bottom) {
+  // 뒤로 버튼이 있는 화면(단지 상세·묶음 상세 등)을 새로 열면 기록을 남겨, 휴대폰 뒤로 가기가 앱을 닫지 않고 이 화면만 닫게 한다
+  const cur = document.querySelector('.panel.on')?.id, sub = !!document.querySelector(`#${id} > .topbar .back`);
+  if (sub && cur !== id && !navPopping) history.pushState({ sub: id }, '');
   document.querySelectorAll('.panel').forEach((x) => x.classList.toggle('on', x.id === id));
   if (bottom) document.querySelectorAll('nav.bottom .tab').forEach((x) => x.classList.toggle('on', x.dataset.tab === bottom));
   window.scrollTo(0, 0); updateCmpBar();
 }
 document.querySelectorAll('[data-back]').forEach((b) => b.onclick = () => showPanel(b.dataset.back, b.dataset.back));
+// 화면의 ← 버튼은 브라우저 기록을 한 칸 되돌리고(popstate), 실제 화면 닫기는 popstate에서 한 번만 한다
+let navPopping = false;
+document.addEventListener('click', (e) => {
+  const b = e.target.closest?.('.panel.on > .topbar .back'); if (!b || navPopping || !history.state?.sub) return;
+  e.stopImmediatePropagation(); e.preventDefault(); history.back();
+}, true);
+window.addEventListener('popstate', () => {
+  const b = document.querySelector('.panel.on > .topbar .back'); if (!b) return;
+  navPopping = true; try { b.click(); } finally { navPopping = false; }
+});
 
 // ---------- 눈금 계산 ----------
 function niceTicks(lo, hi, n = 4) {
@@ -394,7 +414,7 @@ async function loadHome() {
   $('#hRates').innerHTML = m ? `<span${src('주담대 신규 금리', `${m.value}%`, '한국은행 ECOS', '예금은행 주택담보대출', '신규취급액 기준', `${+m.period.slice(4)}월`, '전달과 비교')}>주담대 신규 <b>${m.value}%</b> (${+m.period.slice(4)}월, ${diff == null ? '–' : `<span class="${diff > 0 ? 'up' : diff < 0 ? 'down' : ''}">${diff > 0 ? '+' : ''}${diff.toFixed(2)}%p</span>`})</span><span${src('기준금리', `${d.rates.base?.value}%`, '한국은행 ECOS', '기준금리', '월말 값')}>기준금리 <b>${d.rates.base?.value ?? '–'}%</b></span>` : '';
   get('/api/weekly-summary').then((w) => {
     const nw = w.cards[4];
-    $('#hWatch').innerHTML = `<span><b>관심 단지 ${w.watch.length}곳</b>${PUB ? '' : ` · ${eok(w.budget, 0)} 안 매물 ${nw.total}개`}</span>${icon('chev', 'chev')}`;
+    $('#hWatch').innerHTML = `<span><b>관심 단지 ${w.watch.length}곳</b>${PUB ? '' : ` · ${eok(w.budget)} 안 매물 ${nw.total}개`}</span>${icon('chev', 'chev')}`;
     $('#hWatch').onclick = () => goTab('watch');
   });
   $('#hHelp').innerHTML = `<li><b>결론 한 문장</b>: 서울(부동산원 서울 전체)과 경기남부 ${d.ggCount}곳(${d.ggNames.join('·')}) 평균의 주간 변동률. 동탄은 부동산원에 동탄 단위가 없으면 화성시 값을 씁니다. ±0.03% 안이면 '멈춤', 그보다 크면 오르는 중·내리는 중.</li>
@@ -415,7 +435,7 @@ function renderHomeList() {
     const open = home.open.has(r.key);
     return `<div class="rrow${cls}" data-r="${esc(r.label)}">
       <span class="cbox" style="${k >= 0 ? `background:${SERIES[k]};border-color:${SERIES[k]}` : ''}">${k >= 0 ? icon('check') : ''}</span>
-      <span class="rname">${esc(r.short)}${r.group ? `<small>${r.members.length}곳</small>` : r.city !== '서울' ? `<small>${r.idxBasis ? `${esc(r.idxBasis)} 기준` : '경기'}</small>` : ''}</span>
+      <span class="rname">${esc(r.short)}${r.group ? `<small>지역 ${r.members.length}곳</small>` : r.city !== '서울' ? `<small>${r.idxBasis ? `${esc(r.idxBasis)} 기준` : '경기'}</small>` : ''}</span>
       <span class="bar ${v >= 0 ? 'pos' : 'neg'}"><span style="${v >= 0 ? 'left:50%' : 'right:50%'};width:${w}%"></span></span>
       <span class="rval"${r.group ? src(`${r.short} 주간 변동`, `${(v * 100).toFixed(2)}%`, RONE, '주간 아파트 매매가격지수', r.members.map((m) => m.split(' ')[1]).join('·'), '구마다 이번 주 ÷ 지난주', `${r.used}곳 단순 평균(묶음 지수는 부동산원에 없음)`)
         : src(`${r.short} 주간 변동`, `${(v * 100).toFixed(2)}%`, RONE, '주간 아파트 매매가격지수', r.idxBasis ? `${r.idxBasis}(${r.short} 단위가 없어 대신)` : r.label, '이번 주 ÷ 지난주 − 1')}>${r.change1w == null ? '<span class="note">자료 없음</span>' : sgnPct(r.change1w)}</span>
@@ -621,7 +641,7 @@ function lineChart(el, sets, o = {}) {
 const watchState = { data: null, sort: 'budget', scale: null };
 async function loadScope() {
   const s = await get('/api/scope').catch(() => null); if (!s) return;
-  $('#wScope').textContent = `수집 범위 ${s.complexes.toLocaleString()}곳(대장 ${s.byTier.leader || 0}곳)${s.todo ? ` · 직방 번호 찾는 중 ${s.todo.toLocaleString()}곳` : ''} · ${PUB ? '대장 단지는' : '★ 단지와 대장은'} 매일, 나머지는 1주일에 한 번 호가를 모아요`;
+  $('#wScope').textContent = `수집 범위 단지 ${s.complexes.toLocaleString()}곳(대장 ${s.byTier.leader || 0}곳)${s.todo ? ` · 직방 번호 찾는 중 ${s.todo.toLocaleString()}곳` : ''} · ${PUB ? '대장 단지는' : '★ 단지와 대장은'} 매일, 나머지는 1주일에 한 번 호가를 모아요`;
 }
 async function loadWatch() {
   loadScope();
@@ -669,10 +689,10 @@ function watchCard(w, d) {
   const gapTxt = w.gap == null ? '최근 3개월 실거래가 없어 비교할 수 없어요' : w.gap > 0.005 ? `부르는 값이 실제 거래보다 <em class="up">${(w.gap * 100).toFixed(1)}% 높아요</em>` : w.gap < -0.005 ? `부르는 값이 실제 거래보다 <em class="down">${(-w.gap * 100).toFixed(1)}% 낮아요</em>` : '부르는 값이 실제 거래와 비슷해요';
   const why = whyOf(w.id);
   return `<div class="card2 click wcard" data-open="${w.id}">
-    <div class="wtop"><div><div class="wname">${why ? '<span class="cdot"></span>' : ''}${esc(w.name)}</div><div class="wsub">${w.area ?? '–'}㎡ · ${esc(w.station || w.region)}${w.lat ? ` <button class="pinbtn" data-map="w:${w.id}" aria-label="${esc(w.name)} 위치 지도">📍</button>` : ''}</div></div>
+    <div class="wtop"><div><div class="wname">${why ? '<span class="cdot"></span>' : ''}${esc(cname(w.name, w.dong))}</div><div class="wsub">${w.area ?? '–'}㎡ · ${esc(w.station || w.region)}${w.lat ? ` <button class="pinbtn" data-map="w:${w.id}" aria-label="${esc(w.name)} 위치 지도">📍</button>` : ''}</div></div>
       ${w.budget == null ? '' : `<span class="inb${w.inBudget ? '' : ' none'}">예산 안 ${APX}${w.inBudget}개</span>`}</div>
     <div class="w3">
-      <div${src(`${w.name} 가장 싼 매물`, eok(w.askMin), '직방 매물(+네이버 CSV)', `${w.name} ${w.area}㎡`, `${d.askingRun} 수집`, `${w.askCount}개 중 가장 낮은 값`)}><small>가장 싼 매물</small><b>${eok(w.askMin)}</b><em>매물 ${w.askCount}개</em></div>
+      <div${src(`${w.name} 가장 싼 매물`, eok(w.askMin), '직방 매물(+네이버 CSV)', `${w.name} ${w.area}㎡`, `${d.askingRun} 수집`, `${w.askCount}개 중 가장 낮은 값`)}><small>가장 싼 매물</small><b>${eok(w.askMin)}</b>${chkTag(w.askMin, w.lastTrade?.price_manwon ?? w.tradeMedian)}<em>매물 ${w.askCount}개</em></div>
       <div><small>호가 가운데</small><b>${eok(w.askMedian)}</b><em>중앙값</em></div>
       <div${src(`${w.name} 실거래`, eok(w.tradeMedian), '국토부 실거래', `${w.name} ${w.area}㎡`, `${d.tradeWindow?.from}~${d.tradeWindow?.to} 계약`, '해제 제외', `${w.tradeCount}건의 가운데 값`)}><small>실제 거래</small><b>${w.tradeCount ? eok(w.tradeMedian) : '–'}</b><em>최근 3개월 ${w.tradeCount}건</em></div>
     </div>
@@ -692,6 +712,7 @@ function renderWatch() {
   }
   $('#wCards').innerHTML = html;
   const nw = none.filter((w) => whyOf(w.id)).length;
+  $('#wEmpty').hidden = !none.length;
   $('#wEmpty').innerHTML = `<summary>${nw ? '<span class="cdot"></span>' : ''}지금 매물 없는 관심 평형 ${none.length}개${nw ? ` · 바뀐 것 ${nw}` : ''}</summary>` + none.map((w) => { const why = whyOf(w.id); return `<div class="row" data-open="${w.id}"><span>${why ? '<span class="cdot"></span>' : ''}${esc(w.name)} <b class="areatag">${w.area ?? '–'}㎡</b><small>${esc(w.station || '')}${why ? ` · <b class="wwhy2">${why}</b>` : ''}</small></span><small>${w.tradeCount ? `실거래 ${eok(w.tradeMedian)}` : '실거래 없음'}</small></div>`; }).join('');
   document.querySelectorAll('#watch [data-open]').forEach((el) => el.onclick = () => openDetail(el.dataset.open));
 }
@@ -722,19 +743,19 @@ async function searchComplex() {
 const det = { d: null, key: null, from: 'watch', simAll: false, sim: null };
 async function openDetail(key, area) {
   const cur = document.querySelector('.panel.on')?.id;
-  if (cur !== 'detail') det.from = ['rdetail', 'today'].includes(cur) ? cur : 'watch';
+  if (cur !== 'detail') det.from = ['rdetail', 'today', 'region'].includes(cur) ? cur : 'watch';
   det.key = String(key); det.simAll = false;
   const d = det.d = await get(`/api/watch/${encodeURIComponent(det.key)}/detail${area ? `?area=${area}` : ''}`);
   if (d.error) return alert(d.error);
   d.budget = budgetFor(d.region); d.askN = d.asks ? d.asks.length : d.askCount || 0; d.inBudget = countIn(d.asks?.map((a) => a.price), d.askBins, d.budget, d.askMin);
-  showPanel('detail', det.from === 'rdetail' ? 'region' : det.from === 'today' ? 'today' : 'watch'); renderDetail();
+  showPanel('detail', ['rdetail', 'region'].includes(det.from) ? 'region' : det.from === 'today' ? 'today' : 'watch'); renderDetail();
   det.sim = null; $('#dSim').innerHTML = '<p class="note">찾는 중…</p>';
   det.sim = await get(`/api/similar?complex=${encodeURIComponent(d.watched ? d.id : 'z' + d.zid)}&area=${d.area}`);
   renderSimilar();
 }
 function renderDetail() {
-  const d = det.d, B = eok(d.budget, 0);
-  $('#dName').textContent = d.name;
+  const d = det.d, B = eok(d.budget);
+  $('#dName').textContent = cname(d.name, d.dong);
   $('#dStar').classList.toggle('off', !d.watched); $('#dStar').setAttribute('aria-label', d.watched ? `${d.area}㎡ 관심에서 빼기` : `${d.area}㎡ 관심에 넣기`);
   $('#dStarNote').textContent = d.watched ? `★ ${d.area}㎡ 관심` : `☆ ${d.area}㎡`;
   const first = d.trades[0], last = d.trades.at(-1);
@@ -743,11 +764,12 @@ function renderDetail() {
   const gapT = d.gap == null ? '' : Math.abs(d.gap) < 0.005 ? ' <span class="cl">호가는 실거래와 비슷해요</span>' : ` <span class="cl">호가가 실거래보다 <em class="${d.gap >= 0 ? 'up' : 'down'}">${(Math.abs(d.gap) * 100).toFixed(1)}% ${d.gap >= 0 ? '높아요' : '낮아요'}</em></span>`;
   $('#dTitle').innerHTML = !d.askN ? `<span class="cl">지금 매물이 없어요${last ? '.' : ''}</span>${last ? ` <span class="cl">최근 실거래 <em>${eok(last.price)}</em></span>` : ''}` : d.budget == null ? `<span class="cl">매물 <em>${d.askN}개</em>${gapT ? ',' : ''}</span>${gapT}` : `<span class="cl">예산 안 매물 <em class="${d.inBudget ? 'down' : ''}">${APX}${d.inBudget}개</em>${gapT ? ',' : ''}</span>${gapT}`;
   $('#dKicker').textContent += d.askN ? ` · 매물 ${eok(d.askMin)}부터` : '';
+  $('#dChk').innerHTML = chkGap(d.askMin, last?.price) ? `${chkTag(d.askMin, last.price)} 가장 싼 호가 ${eok(d.askMin)}이 최근 실거래 ${eok(last.price)}과 15% 넘게 달라요. 매물 조건(층·수리·전세 낀 집 등)을 확인해 보세요.` : '';
   $('#dTiles').innerHTML = `
     <div class="tile"${src('최근 실거래', last ? eok(last.price) : '–', '국토부 실거래', `${d.name} ${d.area}㎡`, '해제 제외', '가장 최근 계약')}><small>최근 실거래</small><b>${last ? eok(last.price) : '–'}</b><span>${last ? `${md(last.date)} · ${floorTxt(last.floor)}` : '2년 안 거래 없음'}</span></div>
     <div class="tile"${src('호가 중앙', eok(d.askMedian), '직방 매물(+네이버 CSV)', `${d.name} ${d.area}㎡`, `${d.askingRun} 수집`, `${d.askN}개의 가운데 값`)}><small>호가 중앙</small><b>${eok(d.askMedian)}</b><span>매물 ${d.askN}개</span></div>
     <div class="tile"${src(`${B} 이하 매물`, `${d.inBudget}개`, '직방 매물(+네이버 CSV)', `${d.name} ${d.area}㎡`, `예산 ${B} 이하`, '개수')}><small>${d.budget == null ? '예산 안 매물' : B + ' 이하 매물'}</small><b class="${d.inBudget ? 'down' : ''}">${d.budget == null ? '–' : APX + d.inBudget}<em>${d.budget == null ? '' : '개'}</em></b><span>${d.budget == null ? '내 돈을 넣으면 보여요' : PUB ? '5천만원 단위로 셈' : '예산 기준'}</span></div>`;
-  $('#dAreaNote').textContent = d.areas.length > 1 ? '평형마다 따로 ★할 수 있어요' : '';
+  $('#dAreaNote').textContent = d.areas.length > 1 ? '평형마다 따로 ★할 수 있어요' : ''; $('#dAreaNote').parentElement.hidden = d.areas.length < 2; $('#dAreas').hidden = d.areas.length < 2;
   $('#dAreas').innerHTML = d.areas.length > 1 ? d.areas.map((a) => `<button class="${a.area === d.area ? 'on' : ''}" data-area="${a.area}">${a.watchId ? '★ ' : ''}${a.area}㎡<small>거래 ${a.trades} · 매물 ${a.asks}</small></button>`).join('') : '';
   document.querySelectorAll('#dAreas [data-area]').forEach((b) => b.onclick = () => openDetail(det.key, b.dataset.area));
   // 고른 평형 칩이 보이게 가로로 옮기고, 오른쪽에 더 있으면 흐리게
@@ -768,7 +790,7 @@ function renderDetail() {
     : d.asks.length ? Object.values(g).map((a) => `<span class="askchip${a.price <= d.budget ? ' in' : ''}"><b>${won(a.price)}</b><small>${floorTxt(a.floor)}${a.n > 1 ? ` ×${a.n}` : ''}</small></span>`).join('') : '<p class="note">이 평형은 지금 직방 매물이 없습니다.</p>';
   $('#dNearB').style.display = d.nearby.length ? '' : 'none';
   $('#dNearT').innerHTML = `같은 역 관심 단지 <small>${esc(d.station || '')}</small>`;
-  $('#dNear').innerHTML = d.nearby.map((r) => `<div class="card2 click" data-open="${r.id}"><div class="wtop"><div><div class="wname">${esc(r.name)}</div><div class="wsub">${r.area ?? '–'}㎡ · 매물 ${r.askCount}개</div></div>${gapBadge(r.gap)}</div><div class="simnums"><b>${eok(r.askMedian)}</b><span>${r.tradeMedian ? `실거래 ${eok(r.tradeMedian)}` : '최근 실거래 없음'}</span></div></div>`).join('');
+  $('#dNear').innerHTML = d.nearby.map((r) => `<div class="card2 click" data-open="${r.id}"><div class="wtop"><div><div class="wname">${esc(r.name)}</div><div class="wsub">${r.area ?? '–'}㎡ · 매물 ${r.askCount}개</div></div>${gapBadge(r.gap)}</div><div class="simnums"><b>${eok(r.askMedian)}</b>${chkTag(r.askMin, r.tradeMedian)}<span>${r.tradeMedian ? `실거래 ${eok(r.tradeMedian)}` : '최근 실거래 없음'}</span></div></div>`).join('');
   document.querySelectorAll('#dNear [data-open]').forEach((el) => el.onclick = () => openDetail(el.dataset.open));
   $('#dSrc').textContent = `출처: 국토교통부 실거래(계약일, 해제 제외), 직방 매물 ${d.askingRun || ''} 수집. 숫자를 길게 누르면 계산 순서가 보여요. ${d.disclaimer}`;
 }
@@ -796,7 +818,7 @@ function renderSimilar() {
   $('#dSimMore') && ($('#dSimMore').onclick = () => { det.simAll = true; renderSimilar(); });
   document.querySelectorAll('#dSim [data-sim]').forEach((el) => el.onclick = () => openDetail(el.dataset.sim, el.dataset.area));
 }
-$('#dBack').onclick = () => { if (det.from === 'rdetail') { showPanel('rdetail', 'region'); renderRegionDetail(); } else if (det.from === 'today') goTab('today'); else { showPanel('watch', 'watch'); loadWatch(); } };
+$('#dBack').onclick = () => { if (det.from === 'rdetail') { showPanel('rdetail', 'region'); renderRegionDetail(); } else if (det.from === 'region') { showPanel('region', 'region'); renderRegion(); } else if (det.from === 'today') goTab('today'); else { showPanel('watch', 'watch'); loadWatch(); } };
 $('#dStar').onclick = async () => {
   const d = det.d;
   if (d.watched) {
@@ -837,9 +859,9 @@ function dotChart(el, d) {
         <text x="${ax + aw / 2}" y="${H - 6}" text-anchor="middle">지금</text>`;
     }
     if (vals.includes(d.budget)) {
-      const by = Y(d.budget), label = `내 예산 ${eok(d.budget, 0)}`;
+      const by = Y(d.budget), label = `내 예산 ${eok(d.budget)}`;
       g += `<line x1="${m.l}" x2="${W - 10}" y1="${by}" y2="${by}" stroke="var(--ink)" stroke-width="1.5" stroke-dasharray="4 3"/>
-        <rect class="pill" x="${m.l + 2}" y="${by - 20}" width="80" height="18" rx="9" fill="var(--ink)"/><text class="pilltx" x="${m.l + 9}" y="${by - 7}" style="fill:var(--bg);font-weight:700">${label}</text>`;
+        <rect class="pill" x="${m.l + 2}" y="${by - 20}" width="${label.length * 9 + 16}" height="18" rx="9" fill="var(--ink)"/><text class="pilltx" x="${m.l + 9}" y="${by - 7}" style="fill:var(--bg);font-weight:700">${label}</text>`;
     }
     pts = T.map((t) => ({ ...t, cx: X(t.x), cy: Y(t.price) }));
     const hi6 = (f) => !/^\d+$/.test(String(f)) || +f >= 6;
@@ -1127,7 +1149,7 @@ async function renderMarket() {
   $('#tKicker').textContent = '지금 시장 · 최근 4주';
   const js = judge(seoul), jg = judge(gg);   // 같은 판정이면 한 문장으로
   $('#tConc').innerHTML = js === jg ? `<p class="one"><span>서울·경기남부 모두 ${js}</span></p>` : `<p><b>서울</b><span>${js}</span></p><p><b>경기남부</b><span>${jg}</span></p>`;
-  $('#tDate').textContent = `${s ? `${s.period.slice(4)}주차` : ''}${wk ? `(${md(wk)} 기준)` : ''} · 매주 지수 갱신`;
+  $('#tDate').textContent = `${weekLabel(wk || weekDate(s?.period))} 기준 · 매주 지수 갱신`;
   // 전국 공통: 금리
   const last = (a, k = 1) => a?.[a.length - k];
   const b = last(seoul.baseRate), b2 = last(seoul.baseRate, 2), mo = last(seoul.mortgage), mo2 = last(seoul.mortgage, 2);
@@ -1282,7 +1304,7 @@ function loadMoney() {
       <label><span>신용·회사 대출<small>주담대 말고 더 빌릴 돈</small></span><input id="mOther" type="number" inputmode="decimal" step="0.1" min="0" placeholder="0" value="${v(m.other)}"><em>억</em></label>
       <label><span>부부 연소득<small>넣으면 소득 기준 한도(DSR)도 봐요</small></span><input id="mInc" type="number" inputmode="numeric" step="100" min="0" placeholder="안 넣어도 돼요" value="${m.income ?? ''}"><em>만원</em></label>
       <div class="mrow"><span>생애 첫 집</span><div class="seg" id="mFirst"><button data-v="1" class="${m.first ? 'on' : ''}">네</button><button data-v="0" class="${m.first ? '' : 'on'}">아니요</button></div></div>
-      <div class="mrow"><span>사는 시점</span><div class="seg" id="mWhen"><button data-v="2027" class="${m.when !== '2028' ? 'on' : ''}">2027년 말</button><button data-v="2028" class="${m.when === '2028' ? 'on' : ''}">2028년 초</button></div></div>
+      <div class="mrow"${PUB ? ' hidden' : ''}><span>사는 시점</span><div class="seg" id="mWhen"><button data-v="2027" class="${m.when !== '2028' ? 'on' : ''}">2027년 말</button><button data-v="2028" class="${m.when === '2028' ? 'on' : ''}">2028년 초</button></div></div>
     </div>
     <div id="mOut"></div>`;
   const read = () => {
@@ -1305,7 +1327,7 @@ function renderMoneyOut(m) {
   const whyT = { cap: `집값 ${a.price <= 150000 ? '15억 이하라 최대 6억' : a.price <= 250000 ? '15~25억이라 최대 4억' : '25억 넘어 최대 2억'}`, ltv: `LTV ${Math.round(a.ltv * 100)}%`, dsr: '소득 기준(DSR 40%)' }[a.why];
   const near15 = a.price >= 135000 && a.price <= 150000, over15 = a.price > 150000;
   el.innerHTML = `
-    <div class="mbig"><small>살 수 있는 집값 (최대)</small><b>${eok2(a.price)}</b><span>${WHEN_L[m.when]} · 서울·경기남부 33곳 기준</span></div>
+    <div class="mbig"><small>살 수 있는 집값 (최대)</small><b>${eok2(a.price)}</b><span>${WHEN_L[m.when]} · 서울·경기남부 지역 33곳 기준</span></div>
     <div class="tiles two">
       <div class="tile"><small>주담대</small><b>${eok2(a.loan)}</b><span>${whyT}</span></div>
       <div class="tile"><small>월 상환 (30년)</small><b>${Math.round(a.monthly).toLocaleString()}만</b><span>금리 ${rate}% 원리금 같게</span></div>
@@ -1366,10 +1388,11 @@ function renderRegion() {
     const nB = regionReps((r) => g.members.includes(r.region)).filter((r) => okZ.has(r.zid)).length;
     return { g, v, gs, nB };
   });
-  const ok = rows.filter((x) => x.v != null).sort((a, b) => b.v - a.v), few = rows.filter((x) => x.v == null);
+  const wait = (x) => m !== 'gap' && x.g.excluded?.length;   // 구 일부가 아직 자료 모으는 중이면 지수 순위에서 뺀다
+  const ok = rows.filter((x) => x.v != null && !wait(x)).sort((a, b) => b.v - a.v), few = rows.filter((x) => x.v == null || wait(x));
   const span = Math.max(1e-9, ...ok.map((x) => Math.abs(x.v)));
   const fmt = (v) => sgnPct(v, m === 'w1' ? 2 : 1);
-  $('#rKicker').textContent = `지역 묶음 ${d.groups.length}곳 · ${weekLabel(d.week)}`;
+  $('#rKicker').textContent = `묶음 ${d.groups.length}개 · ${weekLabel(d.week)}`;
   const top = ok[0];
   $('#rTitle').innerHTML = !top ? '아직 자료가 없어요' : m === 'gap' ? `호가가 실거래보다 가장 높은 곳은 <em class="up">${esc(top.g.key)}</em>이에요` : `${m === 'y2' ? '2년 동안' : '이번 주'} <em class="${top.v >= 0 ? 'up' : 'down'}">${esc(top.g.key)}</em>${ga(top.g.key)} ${top.v >= 0 ? '가장 많이 올랐어요' : '가장 덜 내렸어요'}`;
   $('#rExpl').hidden = true;   // 지표 설명은 ⓘ > 자료 출처에서
@@ -1377,9 +1400,9 @@ function renderRegion() {
     const k = home.picked.indexOf(x.g.label), w = x.v == null ? 0 : Math.abs(x.v) / span * (m === 'gap' ? 100 : 50);
     const bar = x.v == null ? '<span class="bar"></span>' : m === 'gap' ? `<span class="bar gapb"><span style="left:0;width:${x.v > 0 ? w : 0}%"></span></span>` : `<span class="bar ${x.v >= 0 ? 'pos' : 'neg'}"><span style="${x.v >= 0 ? 'left:50%' : 'right:50%'};width:${w}%"></span></span>`;
     return `<div class="rrow rg" data-rg="${esc(x.g.key)}">
-      <button class="cbox" data-pick="${esc(x.g.label)}" aria-label="${esc(x.g.key)} 비교에 ${k >= 0 ? '빼기' : '넣기'}" style="${k >= 0 ? `background:${SERIES[k]};border-color:${SERIES[k]}` : ''}">${k >= 0 ? icon('check') : ''}</button>
+      <button class="cbhit" data-pick="${esc(x.g.label)}" role="checkbox" aria-checked="${k >= 0}" aria-label="${esc(x.g.key)} 겹쳐 보기"><span class="cbox" style="${k >= 0 ? `background:${SERIES[k]};border-color:${SERIES[k]}` : ''}">${k >= 0 ? icon('check') : ''}</span></button>
       <span class="rname">${esc(x.g.key)}<small class="gmem">${esc(x.g.members.map((r) => r.split(' ').slice(1).join(' ').replace(/(구|시)$/, '')).join('·'))}${x.g.excluded?.length ? ` <em class="wait">${x.g.excluded.length === x.g.members.length ? '' : esc(x.g.excluded.map((n) => n.replace(/(구|시)$/, '')).join('·')) + ' '}자료 모으는 중</em>` : ''}</small></span>
-      ${bar}<span class="rval">${x.v == null ? `<span class="note">자료 적음${m === 'gap' ? ` (${x.gs.n}곳)` : ''}</span>` : fmt(x.v)}</span></div>`;
+      ${bar}<span class="rval">${wait(x) ? '<span class="note">자료 모으는 중</span>' : x.v == null ? `<span class="note">자료 적음${m === 'gap' ? ` (${x.gs.n}곳)` : ''}</span>` : fmt(x.v)}</span></div>`;
   };
   $('#rList').innerHTML = ok.map(row).join('') + few.map(row).join('');
   document.querySelectorAll('#rList [data-pick]').forEach((b) => b.onclick = (e) => {
@@ -1414,9 +1437,9 @@ function renderRegionDetail() {
   const show = region.all ? reps : reps.slice(0, 12);
   $('#rdCards').innerHTML = (reps.length ? show.map((r) => {
     const on = region.watched.has(`${r.zid}|${Math.round(r.area)}`), nIn = region.gap.rows.filter((x) => x.zid === r.zid).reduce((t, x) => t + countIn(x.prices, x.askBins, budgetFor(x.region), x.askMin), 0);
-    return `<div class="card2 click gcard" data-gopen="${r.zid}" data-area="${r.area}"><div class="wtop"><div><div class="wname">${esc(r.complex)}</div><div class="wsub">${esc(r.region.split(' ')[1])} · ${r.area}㎡ · 매물 ${r.askCount}개${okZ.has(r.zid) ? ` · <b class="down">예산 안 ${APX}${nIn}개</b>` : ''}</div></div>
+    return `<div class="card2 click gcard" data-gopen="${r.zid}" data-area="${r.area}"><div class="wtop"><div><div class="wname">${esc(cname(r.complex, r.dong))}</div><div class="wsub">${esc(r.region.split(' ')[1])} · ${r.area}㎡ · 매물 ${r.askCount}개${okZ.has(r.zid) ? ` · <b class="down">예산 안 ${APX}${nIn}개</b>` : ''}</div></div>
       <button class="addbtn${on ? ' on' : ''}" data-radd="${r.zid}" data-area="${r.area}" aria-label="${esc(r.complex)} ${r.area}㎡ 관심 ${on ? '' : '넣기'}">${on ? '★' : '☆'}</button></div>
-      <div class="simnums"><b>${eok(r.askMedian)}</b><span>${r.tradeMedian ? `실거래 ${eok(r.tradeMedian)}` : '최근 실거래 없음'}</span>${gapBadge(r.gap)}</div></div>`;
+      <div class="simnums"><b>${eok(r.askMedian)}</b>${chkTag(r.askMin, r.tradeMedian)}<span>${r.tradeMedian ? `실거래 ${eok(r.tradeMedian)}` : '최근 실거래 없음'}</span>${gapBadge(r.gap)}</div></div>`;
   }).join('') : '<p class="empty">자료 모으는 중이에요. 매일 새벽 단지를 찾아 매물을 모아요.</p>') + (!region.all && reps.length > 12 ? `<button class="more-btn" id="rdMore">${reps.length - 12}곳 더 보기</button>` : '');
   $('#rdMore') && ($('#rdMore').onclick = () => { region.all = true; renderRegionDetail(); });
   document.querySelectorAll('#rdCards [data-radd]').forEach((b) => b.onclick = async (e) => {
@@ -1434,7 +1457,7 @@ $('#rdMap').onclick = () => openBigMap((region.items || []).filter((r) => r.pos)
 const FAV_MAP = { '강남4구': ['강남 4구'], '준강남': ['신분당선 라인', '4호선 라인'], '남부 4곳': ['신분당선 라인', '남부'] };
 const favGroups = () => { try { const a = JSON.parse(localStorage.getItem('favGroups') || '[]'); const b = [...new Set(a.flatMap((k) => FAV_MAP[k] || [k]))]; if (b.join() !== a.join()) localStorage.setItem('favGroups', JSON.stringify(b)); return b; } catch { return []; } };
 // 짧고 흔한 단지 이름(예: 동부)은 동 이름을 붙인다
-const recName = (r) => (r.dong && r.complex.replace(/\(.*?\)/g, '').length <= 3 ? `${r.dong} ${r.complex}` : r.complex);
+const recName = (r) => cname(r.complex, r.dong);
 async function recList(limit) {
   if (!region.gap) { const [g, wl] = await Promise.all([get('/api/gap'), get('/api/watch/list')]); region.gap = g; region.watched = new Set(wl.flatMap((w) => w.zids.map((z) => `${z}|${w.area}`))); }
   const wz = new Set((watchState.data?.watch || []).map((w) => w.zid));
@@ -1474,8 +1497,8 @@ function flowMoney() {
   const show = () => { const x = read(); $('#fRes').innerHTML = x.cash == null ? '' : `살 수 있는 집값 약 <b>${eok2(afford(x, '서울').price)}</b> · 자세한 건 내 돈 탭에서`; };
   $('#fCash').oninput = show; $('#fInc').oninput = show;
   $('#fFirst').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; $('#fFirst').querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b)); show(); };
-  $('#fMoneyNext').onclick = () => { const x = read(); if (x.cash != null) { localStorage.setItem('money-v1', JSON.stringify(x)); affCache.clear(); tried('money'); } closeGuide(); };
-  $('#fMoneySkip').onclick = closeGuide;
+  $('#fMoneyNext').onclick = () => { const x = read(); if (x.cash != null) { localStorage.setItem('money-v1', JSON.stringify(x)); affCache.clear(); tried('money'); } flowMode() ? guideStep('groups') : closeGuide(); };
+  $('#fMoneySkip').onclick = () => (flowMode() ? guideStep('groups') : closeGuide());
   show();
 }
 async function flowGroups() {
@@ -1543,17 +1566,28 @@ const wmInB = (c) => { const B = budgetFor(c.region); return B != null && c.area
 const wmStar = (c) => c.areas.some((a) => a.watchId);
 async function openWatchMap() {
   const box = $('#wMapIn');
-  $('#wMapLegend').innerHTML = '핀 = 84㎡에 가까운 평형의 가장 싼 호가(<i>실</i> = 매물이 없어 실거래) · <b style="color:#257de0">파란 핀</b> = 예산 안 매물 있음 · 노란 테두리 = ★' + (PUB ? '' : ' · 더 확대하면 자료 없는 아파트도 회색으로');
+  $('#wMapLegend').innerHTML = `<span><b style="color:#257de0">파란 핀</b> = 예산 안 · ★ = 관심</span> <button class="wminfo" id="wmInfo" aria-label="지도 핀 설명" aria-expanded="false">ⓘ</button><span class="wmmore" hidden>핀 값은 84㎡에 가까운 평형의 가장 싼 호가예요(<i>실</i> = 매물이 없어 실거래). 노란 테두리 = ★ 단지.${PUB ? '' : ' 더 확대하면 자료 없는 아파트도 회색 핀으로 보여요.'}</span>`;
+  $('#wmInfo').onclick = () => { const m = $('#wMapLegend .wmmore'); m.hidden = !m.hidden; $('#wmInfo').setAttribute('aria-expanded', String(!m.hidden)); };
   if (!cfg?.kakaoJsKey) return mapFail(box, new Error('지도 키가 없어요'));
   try { [wm.data] = await Promise.all([get('/api/map-complexes'), loadKakao()]); } catch (e) { return mapFail(box, e); }
   await new Promise(requestAnimationFrame);
   if (!wm.map) {
-    const c0 = JSON.parse(localStorage.getItem('wmCenter') || 'null');
+    const c0 = wmStart() || JSON.parse(localStorage.getItem('wmCenter') || 'null');
     wm.map = new kakao.maps.Map(box, { center: new kakao.maps.LatLng(c0?.[0] ?? 37.47, c0?.[1] ?? 127.06), level: c0?.[2] ?? 8 });
     kakao.maps.event.addListener(wm.map, 'idle', () => { const c = wm.map.getCenter(); localStorage.setItem('wmCenter', JSON.stringify([c.getLat(), c.getLng(), wm.map.getLevel()])); wmGray(); });
     kakao.maps.event.addListener(wm.map, 'click', () => wmClose());
   } else wm.map.relayout();
   wmPins(); wmGray(true); tried('bigmap');
+}
+// 지도 시작 위치(2026-12-10): ★ 단지가 있으면 ★가 가장 많이 모인 곳, 없으면 관심 지역 단지들 가운데, 둘 다 없으면 마지막 위치. 가격 핀이 보이는 단계(5)로
+function wmStart() {
+  const cs = wm.data?.complexes || [], km = (a, b) => Math.hypot((a.lat - b.lat) * 111, (a.lng - b.lng) * 88.8);
+  let pts = cs.filter(wmStar);
+  if (pts.length) { const best = pts.map((p) => pts.filter((q) => km(p, q) <= 3)).sort((a, b) => b.length - a.length)[0]; pts = best; }
+  else { const fr = new Set(favRegions()); pts = fr.size ? cs.filter((c) => fr.has(c.region)) : []; }
+  if (!pts.length) return null;
+  const mid = (k) => { const v = pts.map((p) => p[k]).sort((a, b) => a - b); return v[v.length >> 1]; };
+  return [mid('lat'), mid('lng'), pts.length > 1 && pts.some((p) => km(p, pts[0]) > 1.2) ? 5 : 4];
 }
 function wmPins() {
   wm.cl?.clear(); wm.ovs.forEach((o) => o.ov.setMap(null)); wm.ovs = [];
@@ -1610,8 +1644,8 @@ async function wmSelect(x) {
   let body;
   if (x.kind === 'c') {
     const c = x.c, rows = c.areas.filter((a) => a.askCount || a.tradeMedian != null || a.lastTrade || a.watchId);
-    body = `<div class="wname">${esc(c.name)}</div><div class="wsub">${esc(c.region)} ${esc(c.dong || '')}</div><p class="stline" id="wmSt"></p>
-      <div class="wmrows">${rows.map((a) => `<div class="wmrow"><b>${a.area}㎡</b><span><small>가장 싼 호가</small>${a.askMin != null ? `<b class="${budgetFor(c.region) != null && a.askMin <= budgetFor(c.region) ? 'down' : ''}">${eok(a.askMin)}</b> <small style="display:inline">${a.askCount}개</small>` : '<span class="faint">매물 없음</span>'}</span>
+    body = `<div class="wname">${esc(cname(c.name, c.dong))}</div><div class="wsub">${esc(c.region)} ${esc(c.dong || '')}</div><p class="stline" id="wmSt"></p>
+      <div class="wmrows">${rows.map((a) => `<div class="wmrow"><b>${a.area}㎡</b><span><small>가장 싼 호가</small>${a.askMin != null ? `<b class="${budgetFor(c.region) != null && a.askMin <= budgetFor(c.region) ? 'down' : ''}">${eok(a.askMin)}</b>${chkTag(a.askMin, a.lastTrade?.price ?? a.tradeMedian)} <small style="display:inline">${a.askCount}개</small>` : '<span class="faint">매물 없음</span>'}</span>
         <span><small>실거래</small>${a.tradeMedian != null ? eok(a.tradeMedian) : a.lastTrade ? `${eok(a.lastTrade.price)} <small style="display:inline">${md(a.lastTrade.date)}</small>` : '–'}</span>
         <button class="addbtn${a.watchId ? ' on' : ''}" data-wmstar="${c.zid}|${a.area}" data-wid="${a.watchId ?? ''}" aria-label="${a.area}㎡ 관심 ${a.watchId ? '빼기' : '넣기'}">${a.watchId ? '★' : '☆'}</button></div>`).join('') || '<p class="note">이 단지는 아직 매물·실거래 자료가 없어요.</p>'}</div>
       <button class="mlink pri wmopen" id="wmOpen">단지 자세히 보기 ›</button>`;

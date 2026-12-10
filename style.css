@@ -726,3 +726,15 @@ nav.bottom .tab { position: relative; }
 .kpin.me { background: #e42939; border-color: #fff; color: #fff; width: 14px; height: 14px; padding: 0; border-radius: 50%; }
 .kpin.me::after { display: none; }
 #wReq .row { cursor: default; }
+
+/* 2026-12-10 점검 13개 */
+.rrow.rg { grid-template-columns: 34px 104px minmax(0,1fr) 62px; }
+.rrow.rg .cbhit { align-self: stretch; width: 48px; margin: -11px 0 -11px -14px; padding: 0 0 0 14px; border: 0; background: none; display: flex; align-items: center; cursor: pointer; }
+.rrow.rg .cbhit .cbox { flex: none; }
+.chk { display: inline-block; margin-left: 6px; padding: 1px 6px; border-radius: 6px; background: var(--tile); color: var(--faint); font-size: 11px; font-weight: 600; vertical-align: middle; white-space: nowrap; }
+.dchk:empty { display: none; }
+.dchk { margin: 4px 0 8px; }
+.wmap-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; }
+.wmap-legend .wmmore { flex-basis: 100%; }
+.wminfo { border: 0; background: none; color: var(--faint); font-size: 15px; padding: 4px 6px; min-width: 32px; min-height: 32px; cursor: pointer; }
+#watch.mapmode { padding-bottom: 90px; }
