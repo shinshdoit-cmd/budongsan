@@ -25,6 +25,7 @@ const monthsAgo = (n) => { const d = new Date(); d.setDate(1); d.setMonth(d.getM
 
 let cfg; const loaded = {};
 async function init() {
+  const stP = PUB ? null : get('/api/settings').catch(() => null);   // 설정은 config와 동시에
   cfg = await get('/api/config');
   document.body.classList.toggle('nomap', !cfg.kakaoJsKey);   // 지도 키가 없으면(공개판) 지도 버튼을 숨기고 카카오맵 링크만
   paintIcons();
@@ -52,14 +53,14 @@ async function init() {
   $('#sgRegion').innerHTML += Object.values(cfg.regions).map((n) => `<option>${n}</option>`).join(''); $('#sgRegion').onchange = loadSignals;
   $('#guGo').onclick = loadGu; $('#csvGo').onclick = uploadCsv; $('#trGo').onclick = loadTrades;
   // 예산은 서버에 저장해 요약·브리핑에도 같은 값을 쓴다
-  const st = PUB ? null : await get('/api/settings'); if (st) { $('#cash2027').value = st.cash2027; $('#cash2028').value = st.cash2028; srvBudget = Math.max(st.cash2027, st.cash2028); }
+  const st = await stP; if (st) { $('#cash2027').value = st.cash2027; $('#cash2028').value = st.cash2028; srvBudget = Math.max(st.cash2027, st.cash2028); }
   let saveT;
   for (const id of ['#cash2027', '#cash2028', '#onlyAfford', '#enoughOnly']) $(id).oninput = () => {
     localStorage.cash2027 = $('#cash2027').value; localStorage.cash2028 = $('#cash2028').value; renderGap(); drawGapMap();
     if (PUB) return; clearTimeout(saveT); saveT = setTimeout(() => fetch('/api/settings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ cash2027: $('#cash2027').value, cash2028: $('#cash2028').value }) }), 600);
   };
   injectBrand(); paintIcons();
-  loadToday(); loadHome();
+  loadToday().finally(() => { loadHome(); addFont(); setTimeout(() => gapLite().catch(() => {}), 800); });   // 첫 화면(오늘)을 먼저, 긴 지수 시계열·글꼴은 그다음
 }
 
 async function loadGu() {
@@ -467,7 +468,7 @@ $('#hView').onclick = (e) => { const b = e.target.closest('button'); if (!b) ret
 const TW = [[13, '3개월'], [26, '6개월'], [52, '1년'], [104, '2년']];
 const KC = [['change1w', '1주', 1], ['change4w', '4주', 4], ['change13w', '3개월', 13], ['change26w', '6개월', 26], ['change52w', '1년', 52], ['change104w', '2년', 104]];
 function trendLine(labels, n) {
-  const ser = labels.map((l) => home.data.idxSeries[l]).filter(Boolean);
+  const ser = labels.map((l) => home.data?.idxSeries?.[l]).filter(Boolean);   // 첫 화면은 시계열 없이(lite) 받으므로 없으면 선 없이
   if (!ser.length) return null;
   const maps = ser.map((s) => new Map(s.map(([p, , v]) => [p, v])));
   const weeks = ser[0].map(([p, u]) => [p, u]).filter(([p]) => maps.every((m) => m.has(p))).slice(-n - 1);
@@ -1116,9 +1117,20 @@ function renderStart() {
 
 // ---------- ① 오늘 ----------
 let changes = null;
+// 지역 탭 표(작은 판)는 오늘 탭이 뜬 뒤 미리 받아 둔다
+const gapLite = () => (region.gp ||= get('/api/gap?lite=1').catch((e) => { region.gp = null; throw e; }));
+function addFont() {
+  if (document.getElementById('fontCss')) return;
+  const l = document.createElement('link'); l.id = 'fontCss'; l.rel = 'stylesheet'; l.href = 'https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css'; document.head.append(l);
+}
+setTimeout(addFont, 4000);   // 자료가 늦어도 4초 뒤에는 글꼴을 붙인다
 async function loadToday() {
   renderStart();
-  const [hd, ch] = await Promise.all([home.data ? Promise.resolve(home.data) : get('/api/home'), get('/api/changes').catch(() => null)]);
+  if (cfg) {   // 시장 신호(서울+경기남부)를 한 번의 요청으로 첫 자료와 동시에 받기 시작
+    const rs = ['서울', ...ggRegions()].filter((r) => !SIG[r]);
+    if (rs.length) { const all = get('/api/signals?regions=' + encodeURIComponent(rs.join(','))); for (const r of rs) SIG[r] = all.then((m) => m[r]); }
+  }
+  const [hd, ch] = await Promise.all([home.data ? Promise.resolve(home.data) : get('/api/home?lite=1'), get('/api/changes').catch(() => null)]);
   home.data ||= hd; changes = ch; renderChanges();
   await renderMarket();
 }
@@ -1329,7 +1341,7 @@ function renderMoneyOut(m) {
   const whyT = { cap: `집값 ${a.price <= 150000 ? '15억 이하라 최대 6억' : a.price <= 250000 ? '15~25억이라 최대 4억' : '25억 넘어 최대 2억'}`, ltv: `LTV ${Math.round(a.ltv * 100)}%`, dsr: '소득 기준(DSR 40%)' }[a.why];
   const near15 = a.price >= 135000 && a.price <= 150000, over15 = a.price > 150000;
   el.innerHTML = `
-    <div class="mbig"><small>살 수 있는 집값 (최대)</small><b>${eok2(a.price)}</b><span>${WHEN_L[m.when]} · 서울·경기남부 지역 33곳 기준</span></div>
+    <div class="mbig"><small>살 수 있는 집값 (최대)</small><b>${eok(a.price)}</b><span>${WHEN_L[m.when]} · 서울·경기남부 지역 33곳 기준</span></div>
     <div class="tiles two">
       <div class="tile"><small>주담대</small><b>${eok2(a.loan)}</b><span>${whyT}</span></div>
       <div class="tile"><small>월 상환 (30년)</small><b>${Math.round(a.monthly).toLocaleString()}만</b><span>금리 ${rate}% 원리금 같게</span></div>
@@ -1348,7 +1360,7 @@ function renderMoneyOut(m) {
     </ul></details>`;
   $('#mSave') && ($('#mSave').onclick = async () => {
     const r = await fetch('/api/settings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ['cash' + m.when]: a.price }) }).then((x) => x.json()).catch(() => null);
-    if (r) { srvBudget = Math.max(r.cash2027, r.cash2028); $('#mSaved').textContent = `저장했어요: ${WHEN_L[m.when]} 예산 ${eok2(a.price)}`; }
+    if (r) { srvBudget = Math.max(r.cash2027, r.cash2028); $('#mSaved').textContent = `저장했어요: ${WHEN_L[m.when]} 예산 ${eok(a.price)}`; }
   });
 }
 // 지역 탭 상태(②에서 채움)
@@ -1361,7 +1373,7 @@ const medOf = (a) => { a = a.filter((x) => x != null).sort((x, y) => x - y); if 
 async function loadRegion() {
   if (!home.data) home.data = await get('/api/home');
   if (!region.gap) {
-    const [g, wl] = await Promise.all([get('/api/gap'), get('/api/watch/list')]);
+    const [g, wl] = await Promise.all([gapLite(), get('/api/watch/list')]);
     region.gap = g; region.watched = new Set(wl.flatMap((w) => w.zids.map((z) => `${z}|${w.area}`)));
   }
   renderRegion(); updateCmpBar();
@@ -1461,7 +1473,7 @@ const favGroups = () => { try { const a = JSON.parse(localStorage.getItem('favGr
 // 짧고 흔한 단지 이름(예: 동부)은 동 이름을 붙인다
 const recName = (r) => cname(r.complex, r.dong);
 async function recList(limit) {
-  if (!region.gap) { const [g, wl] = await Promise.all([get('/api/gap'), get('/api/watch/list')]); region.gap = g; region.watched = new Set(wl.flatMap((w) => w.zids.map((z) => `${z}|${w.area}`))); }
+  if (!region.gap) { const [g, wl] = await Promise.all([gapLite(), get('/api/watch/list')]); region.gap = g; region.watched = new Set(wl.flatMap((w) => w.zids.map((z) => `${z}|${w.area}`))); }
   const wz = new Set((watchState.data?.watch || []).map((w) => w.zid));
   const groups = home.data?.groups || (home.data = await get('/api/home')).groups;
   const fav = new Set(favGroups().flatMap((k) => groups.find((g) => g.key === k)?.members || []));
@@ -1473,10 +1485,15 @@ async function recList(limit) {
     const B = budgetFor(r.region), n = B == null ? r.askCount : countIn(r.prices, r.askBins, B, r.askMin); if (!n) continue;   // 예산이 없으면(공개판 처음) 매물 많은 순
     if (!per[r.zid] || n > per[r.zid].n) per[r.zid] = { ...r, n };
   }
-  return { fav, list: Object.values(per).sort((a, b) => (fav.has(b.region) - fav.has(a.region)) || (near(b.area) - near(a.area)) || b.n - a.n || (a.gap ?? 9) - (b.gap ?? 9)).slice(0, limit) };
+  const all = Object.values(per);
+  return { fav, total: all.length, list: all.sort((a, b) => (fav.has(b.region) - fav.has(a.region)) || (near(b.area) - near(a.area)) || b.n - a.n || (a.gap ?? 9) - (b.gap ?? 9)).slice(0, limit) };
 }
 async function renderRec() {
-  const { fav, list } = await recList(5);
+  const { fav, list, total } = await recList(5);
+  // 관심 단지에 예산 안 매물이 없으면: 제목을 추천 쪽으로, 추천 칸을 관심 목록 위로(2026-12-10)
+  const wd = watchState.data, zero = wd?.watch?.length && wd.budget != null && !wd.watch.some((w) => w.inBudget) && total > 0;
+  if (zero) { $('#wTitle').innerHTML = `관심 단지엔 없지만 <em class="down">예산 안 단지가 ${APX}${total}곳</em> 있어요`; $('#wCards').before($('#wRecT'), $('#wRec')); }
+  else $('#wEmpty').after($('#wRecT'), $('#wRec'));
   $('#wRecT').hidden = !list.length;
   $('#wRec').innerHTML = list.map((r) => `<div class="hcard click" data-gopen="${r.zid}" data-area="${r.area}"><div class="hh"><div class="wname">${esc(recName(r))}</div><button class="addbtn" data-recadd="${r.zid}" data-area="${r.area}" aria-label="${esc(r.complex)} ${r.area}㎡ 관심 넣기">☆</button></div>
     <div class="wsub">${esc(r.region.split(' ')[1])} · ${r.area}㎡${fav.has(r.region) ? ' · 관심 지역' : ''}</div><b>${eok(r.askMin)}부터</b><span class="inb">${budgetFor(r.region) == null ? `매물 ${r.n}개` : `예산 안 ${APX}${r.n}개`}</span></div>`).join('');
@@ -1496,7 +1513,7 @@ function flowMoney() {
   if (m) { $('#fCash').value = +(m.cash / 10000).toFixed(2); $('#fInc').value = m.income ?? ''; $('#fFirst').querySelectorAll('button').forEach((b) => b.classList.toggle('on', (b.dataset.v === '1') === !!m.first)); }
   const read = () => { const c = parseFloat($('#fCash').value), i = parseFloat($('#fInc').value), o = moneyInputs() || {};
     return { cash: isFinite(c) && c >= 0 ? Math.round(c * 10000) : null, other: o.other || 0, income: isFinite(i) && i > 0 ? Math.round(i) : null, first: $('#fFirst .on')?.dataset.v === '1', when: o.when || '2027' }; };
-  const show = () => { const x = read(); $('#fRes').innerHTML = x.cash == null ? '' : `살 수 있는 집값 약 <b>${eok2(afford(x, '서울').price)}</b> · 자세한 건 내 돈 탭에서`; };
+  const show = () => { const x = read(); $('#fRes').innerHTML = x.cash == null ? '' : `살 수 있는 집값 약 <b>${eok(afford(x, '서울').price)}</b> · 자세한 건 내 돈 탭에서`; };
   $('#fCash').oninput = show; $('#fInc').oninput = show;
   $('#fFirst').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; $('#fFirst').querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b)); show(); };
   $('#fMoneyNext').onclick = () => { const x = read(); if (x.cash != null) { localStorage.setItem('money-v1', JSON.stringify(x)); affCache.clear(); tried('money'); } flowMode() ? guideStep('groups') : closeGuide(); };

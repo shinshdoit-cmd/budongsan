@@ -10,7 +10,12 @@
   const nospace = (s) => String(s || '').replace(/\s/g, '');
   const median = (xs) => { const a = xs.filter((x) => x != null).sort((p, q) => p - q); if (!a.length) return null; const m = a.length >> 1; return a.length % 2 ? a[m] : Math.round((a[m - 1] + a[m]) / 2); };
   let S = null, cBy = {}, gapRows = null;
-  const chunks = {};
+  const chunks = {}, partP = {}, fileP = {};
+  // 조각 파일(2026-12-10): 단지·평형 요약(pairs), 비교 그래프, 지역 신호, 그 밖의 표는 필요할 때 받는다
+  const file = (f) => (fileP[f] ||= realFetch(f, { cache: 'no-cache' }).then((r) => { if (!r.ok) throw new Error(f); return r.json(); }));
+  const needPairs = () => (partP.pairs ||= file(S.parts.pairs).then((d) => { S.complexes = d.complexes; S.pairs = d.pairs; S.pending = d.pending; cBy = Object.fromEntries(S.complexes.map((c) => [Number(c.zigbang_id), c])); }));
+  const rawStars = () => { try { return JSON.parse(localStorage.getItem(STAR) || '[]'); } catch { return []; } };
+  const PAIR_API = /^\/api\/(watch|weekly-summary|changes|gap|map-complexes|complex-search|similar)/;
   const chunk = (zid) => (chunks[zid] ||= realFetch(`c/${zid}.json`, { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : null)).catch(() => null));
 
   // ★ 목록: [{ zid, area }]. 번호 = 단지번호×1000 + 평형(같은 단지·평형은 하나)
@@ -71,6 +76,12 @@
 
   async function answer(url, opt) {
     const u = new URL(url, location.href), p = u.pathname.replace(/^.*?\/api\//, '/api/'), q = u.searchParams, method = (opt.method || 'GET').toUpperCase();
+    // ★가 없으면 '어제 이후 바뀐 것'은 단지 자료 없이 바로 답한다(첫 화면이 기다리지 않게)
+    if (p === '/api/changes' && !rawStars().length) return J({ ...S.changes, items: [] });
+    if (PAIR_API.test(p)) await needPairs();
+    if (p === '/api/compare') S.compare ||= await file(S.parts.compare);
+    if (p === '/api/signals') { if (q.get('regions')) { const rs = q.get('regions').split(','); return J(Object.fromEntries(await Promise.all(rs.map(async (r) => [r, await file(S.sigFiles[r] || S.sigFiles['서울'])])))); }
+      const r = q.get('region') || '서울'; return J(await file(S.sigFiles[r] || S.sigFiles['서울'])); }
     if (p === '/api/watch' && method === 'POST') {
       let b = {}; try { b = JSON.parse(opt.body || '{}'); } catch {}
       const zid = Number(b.zigbang_id); if (!cBy[zid]) return J({ error: '수집 대상 단지가 아니에요' }, 400);
@@ -99,7 +110,6 @@
         return { area: a.area, askCount: x.askCount || 0, askMin: x.askMin ?? null, tradeMedian: x.tradeMedian ?? null, lastTrade: x.lastTrade || null, watchId: starOf(zid, a.area) }; }) }; }) });
     if (p === '/api/watch-requests') return J([]);
     if (p === '/api/compare') return J((q.get('r') || '').split(',').filter(Boolean).slice(0, 4).map((l) => S.compare[l]).filter(Boolean));
-    if (p === '/api/signals') return J(S.signals[q.get('region') || '서울'] || S.signals['서울']);
     if (p === '/api/complex-search') {
       const n = nospace(q.get('q'));
       const found = !n ? [] : S.complexes.filter((c) => nospace(c.name + c.molit_name + c.dong + c.region).includes(n)).slice(0, 20)
@@ -110,8 +120,10 @@
     m = p.match(/^\/api\/watch\/([^/]+)\/detail$/);
     if (m) return detail(decodeURIComponent(m[1]), q.get('area'));
     if (p === '/api/similar') { const k = keyOf(q.get('complex')); if (!k) return J({ error: '기준 단지를 찾지 못했습니다' }, 404); return similar(k.zid, Number(q.get('area')) || k.area || pick84(k.zid)); }
+    if (p === '/api/home') return J(S.api['/api/home']);
     const key = p + (u.search || '');
     if (key in S.api) return J(S.api[key]);
+    if (key in S.apiFiles) return J(await file(S.apiFiles[key]));
     if (p in S.api && !u.search) return J(S.api[p]);
     return J({ error: '이 조건은 미리 만들어 두지 않았어요' }, 404);
   }
@@ -122,7 +134,8 @@
     return S ? answer(url, opt) : ready.then(() => answer(url, opt));
   };
   const ready = realFetch('data.json', { cache: 'no-cache' }).then((r) => { if (!r.ok) throw new Error('자료 파일 없음'); return r.json(); }).then((d) => {
-    S = d; cBy = Object.fromEntries(S.complexes.map((c) => [Number(c.zigbang_id), c]));
+    S = d;
+    setTimeout(() => needPairs().catch(() => {}), 1200);   // 첫 화면이 뜬 뒤 단지 자료를 미리 받아 둔다
     const when = new Date(S.generatedAt).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
     document.querySelectorAll('.gsub').forEach((el) => { if (/비밀번호/.test(el.textContent)) el.textContent = '★·내 돈은 이 폰에만 저장돼요'; });
     const foot = document.getElementById('moreFoot'); if (foot) foot.textContent = `${when} 자료 · 매일 아침 바뀌어요`;
