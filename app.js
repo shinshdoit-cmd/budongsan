@@ -1412,7 +1412,7 @@ function renderRegion() {
   $('#rExpl').hidden = true;   // 지표 설명은 ⓘ > 자료 출처에서
   const row = (x) => {
     const k = home.picked.indexOf(x.g.label), w = x.v == null ? 0 : Math.abs(x.v) / span * (m === 'gap' ? 100 : 50);
-    const bar = x.v == null ? '<span class="bar"></span>' : m === 'gap' ? `<span class="bar gapb"><span style="left:0;width:${x.v > 0 ? w : 0}%"></span></span>` : `<span class="bar ${x.v >= 0 ? 'pos' : 'neg'}"><span style="${x.v >= 0 ? 'left:50%' : 'right:50%'};width:${w}%"></span></span>`;
+    const bar = x.v == null || wait(x) ? '<span class="bar"></span>' : m === 'gap' ? `<span class="bar gapb"><span style="left:0;width:${x.v > 0 ? w : 0}%"></span></span>` : `<span class="bar ${x.v >= 0 ? 'pos' : 'neg'}"><span style="${x.v >= 0 ? 'left:50%' : 'right:50%'};width:${w}%"></span></span>`;
     return `<div class="rrow rg" data-rg="${esc(x.g.key)}">
       <button class="cbhit" data-pick="${esc(x.g.label)}" role="checkbox" aria-checked="${k >= 0}" aria-label="${esc(x.g.key)} 겹쳐 보기"><span class="cbox" style="${k >= 0 ? `background:${SERIES[k]};border-color:${SERIES[k]}` : ''}">${k >= 0 ? icon('check') : ''}</span></button>
       <span class="rname">${esc(x.g.key)}<small class="gmem">${esc(x.g.members.map((r) => r.split(' ').slice(1).join(' ').replace(/(구|시)$/, '')).join('·'))}${x.g.excluded?.length ? ` <em class="wait">${x.g.excluded.length === x.g.members.length ? '' : esc(x.g.excluded.map((n) => n.replace(/(구|시)$/, '')).join('·')) + ' '}자료 모으는 중</em>` : ''}</small></span>
