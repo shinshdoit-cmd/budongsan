@@ -332,7 +332,9 @@ const md = (d) => d ? `${+d.slice(5, 7)}.${+d.slice(8, 10)}` : '';
 // 단지 이름은 어디서나 하나로: 짧고 흔한 이름(예: 동부)은 동 이름을 붙인다(2026-12-10)
 const cname = (name, dong) => { name = String(name || ''); return dong && name.replace(/\(.*?\)/g, '').length <= 3 && !name.startsWith(dong) ? `${dong} ${name}` : name; };
 // 같은 평형의 가장 싼 호가가 최근 실거래와 15% 이상 다르면 '확인 필요'(잘못 올라온 매물이거나 다른 조건일 수 있음)
-const chkGap = (ask, trade) => ask != null && trade ? Math.abs(ask / trade - 1) >= 0.15 : false;
+// 2026-12-10 사용자: '확인 필요' 표시는 쓰지 않음(더 싼 매물도 있을 수 있음). 다시 켜려면 아래를 원래 조건으로
+const CHK_ON = false;
+const chkGap = (ask, trade) => CHK_ON && ask != null && trade ? Math.abs(ask / trade - 1) >= 0.15 : false;
 const chkTag = (ask, trade) => chkGap(ask, trade) ? `<span class="chk" title="가장 싼 호가가 최근 실거래와 15% 넘게 달라요. 매물 조건을 확인해 보세요">확인 필요</span>` : '';
 // 부동산원 주간 회차(YYYYWW) → 그 주 월요일 날짜
 const weekDate = (p) => { if (!p) return null; const y = +p.slice(0, 4), w = +p.slice(4), j4 = new Date(Date.UTC(y, 0, 4)), mon = new Date(j4 - ((j4.getUTCDay() + 6) % 7) * 864e5 + (w - 1) * 7 * 864e5); return mon.toISOString().slice(0, 10); };
