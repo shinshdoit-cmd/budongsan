@@ -134,6 +134,7 @@
   <section id="watch" class="panel phone">
     <div class="seg wview" id="wView"><button data-v="list" class="on">목록</button><button data-v="map">지도</button></div>
     <div id="wMapView" hidden>
+      <div class="wmsearch"><input id="wmQ" type="search" enterkeyhint="search" placeholder="역이나 단지 이름" autocomplete="off" aria-label="역이나 단지 이름으로 지도 찾기"><div class="wmres" id="wmRes" role="listbox" hidden></div></div>
       <div class="wmap"><div class="wmap-in" id="wMapIn"></div>
         <button class="wmap-me" id="wMapMe" aria-label="내 위치로">◎</button>
         <p class="wmap-tip" id="wMapTip" hidden></p>

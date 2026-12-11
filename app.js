@@ -689,14 +689,19 @@ function whyOf(id) {
   if (x.gone) out.push(`매물 ${x.gone}개 빠짐`);
   return out.join(' · ');
 }
+// 세대수·준공·매물 수(2026-12-11): 없는 값은 빼고 이어 붙인다
+const hhTxt = (x) => x.households ? `${Number(x.households).toLocaleString()}세대` : '';
+const infoLine = (...a) => a.filter(Boolean).join(' · ');
+const areaPlace = (x) => `${(x.region || '').split(' ').slice(1).join(' ') || x.region || ''} ${x.dong || ''}`.trim();
 function watchCard(w, d) {
   const gapTxt = w.gap == null ? '최근 3개월 실거래가 없어 비교할 수 없어요' : w.gap > 0.005 ? `부르는 값이 실제 거래보다 <em class="up">${(w.gap * 100).toFixed(1)}% 높아요</em>` : w.gap < -0.005 ? `부르는 값이 실제 거래보다 <em class="down">${(-w.gap * 100).toFixed(1)}% 낮아요</em>` : '부르는 값이 실제 거래와 비슷해요';
   const why = whyOf(w.id);
   return `<div class="card2 click wcard" data-open="${w.id}">
-    <div class="wtop"><div><div class="wname">${why ? '<span class="cdot"></span>' : ''}${esc(cname(w.name, w.dong))}</div><div class="wsub">${w.area ?? '–'}㎡ · ${esc(w.station || w.region)}${w.lat ? ` <button class="pinbtn" data-map="w:${w.id}" aria-label="${esc(w.name)} 위치 지도">📍</button>` : ''}</div></div>
+    <div class="wtop"><div><div class="wname">${why ? '<span class="cdot"></span>' : ''}${esc(cname(w.name, w.dong))}</div><div class="wsub">${(() => { const ps = [`${w.area ?? '–'}㎡`, w.station || w.region, hhTxt(w), w.askTotal != null ? `매물 ${w.askTotal}개` : ''].filter(Boolean), last = ps.pop();   // 마지막 말과 📍는 한 줄로
+      return `${esc(ps.join(' · '))}${ps.length ? ' · ' : ''}<span style="white-space:nowrap">${esc(last)}${w.lat ? ` <button class="pinbtn" data-map="w:${w.id}" aria-label="${esc(w.name)} 위치 지도">📍</button>` : ''}</span>`; })()}</div></div>
       ${w.budget == null ? '' : `<span class="inb${w.inBudget ? '' : ' none'}">예산 안 ${APX}${w.inBudget}개</span>`}</div>
     <div class="w3">
-      <div${src(`${w.name} 가장 싼 매물`, eok(w.askMin), '직방 매물(+네이버 CSV)', `${w.name} ${w.area}㎡`, `${d.askingRun} 수집`, `${w.askCount}개 중 가장 낮은 값`)}><small>가장 싼 매물</small><b>${eok(w.askMin)}</b>${chkTag(w.askMin, w.lastTrade?.price_manwon ?? w.tradeMedian)}<em>매물 ${w.askCount}개</em></div>
+      <div${src(`${w.name} 가장 싼 매물`, eok(w.askMin), '직방 매물(+네이버 CSV)', `${w.name} ${w.area}㎡`, `${d.askingRun} 수집`, `${w.askCount}개 중 가장 낮은 값`)}><small>가장 싼 매물</small><b>${eok(w.askMin)}</b>${chkTag(w.askMin, w.lastTrade?.price_manwon ?? w.tradeMedian)}<em>이 평형 ${w.askCount}개</em></div>
       <div><small>호가 가운데</small><b>${eok(w.askMedian)}</b><em>중앙값</em></div>
       <div${src(`${w.name} 실거래`, eok(w.tradeMedian), '국토부 실거래', `${w.name} ${w.area}㎡`, `${d.tradeWindow?.from}~${d.tradeWindow?.to} 계약`, '해제 제외', `${w.tradeCount}건의 가운데 값`)}><small>실제 거래</small><b>${w.tradeCount ? eok(w.tradeMedian) : '–'}</b><em>최근 3개월 ${w.tradeCount}건</em></div>
     </div>
@@ -763,18 +768,17 @@ function renderDetail() {
   $('#dStar').classList.toggle('off', !d.watched); $('#dStar').setAttribute('aria-label', d.watched ? `${d.area}㎡ 관심에서 빼기` : `${d.area}㎡ 관심에 넣기`);
   $('#dStarNote').textContent = d.watched ? `★ ${d.area}㎡ 관심` : `☆ ${d.area}㎡`;
   const first = d.trades[0], last = d.trades.at(-1);
-  $('#dKicker').textContent = `${d.station ? d.station + ' · ' : ''}${d.region} · 전용 ${d.area}㎡ · 실거래 ${d.trades.length}건${first ? ` (${first.date.slice(0, 7).replace('-', '.')}~)` : ''}`;
+  $('#dKicker').innerHTML = `${esc(infoLine(areaPlace(d), hhTxt(d), d.built ? `${d.built}년 준공` : ''))}<br>${esc(infoLine(d.trades2y != null ? `실거래 ${d.trades2y}건(2년)` : '', d.askTotal != null ? `매물 ${d.askTotal}개` : ''))}`;
   // 문장은 쉼표에서만 줄바꿈(덩어리마다 inline-block), 숫자+%+높아요는 한 덩어리
   const gapT = d.gap == null ? '' : Math.abs(d.gap) < 0.005 ? ' <span class="cl">호가는 실거래와 비슷해요</span>' : ` <span class="cl">호가가 실거래보다 <em class="${d.gap >= 0 ? 'up' : 'down'}">${(Math.abs(d.gap) * 100).toFixed(1)}% ${d.gap >= 0 ? '높아요' : '낮아요'}</em></span>`;
   $('#dTitle').innerHTML = !d.askN ? `<span class="cl">지금 매물이 없어요${last ? '.' : ''}</span>${last ? ` <span class="cl">최근 실거래 <em>${eok(last.price)}</em></span>` : ''}` : d.budget == null ? `<span class="cl">매물 <em>${d.askN}개</em>${gapT ? ',' : ''}</span>${gapT}` : `<span class="cl">예산 안 매물 <em class="${d.inBudget ? 'down' : ''}">${APX}${d.inBudget}개</em>${gapT ? ',' : ''}</span>${gapT}`;
-  $('#dKicker').textContent += d.askN ? ` · 매물 ${eok(d.askMin)}부터` : '';
   $('#dChk').innerHTML = chkGap(d.askMin, last?.price) ? `${chkTag(d.askMin, last.price)} 가장 싼 호가 ${eok(d.askMin)}이 최근 실거래 ${eok(last.price)}과 15% 넘게 달라요. 매물 조건(층·수리·전세 낀 집 등)을 확인해 보세요.` : '';
   $('#dTiles').innerHTML = `
     <div class="tile"${src('최근 실거래', last ? eok(last.price) : '–', '국토부 실거래', `${d.name} ${d.area}㎡`, '해제 제외', '가장 최근 계약')}><small>최근 실거래</small><b>${last ? eok(last.price) : '–'}</b><span>${last ? `${md(last.date)} · ${floorTxt(last.floor)}` : '2년 안 거래 없음'}</span></div>
     <div class="tile"${src('호가 중앙', eok(d.askMedian), '직방 매물(+네이버 CSV)', `${d.name} ${d.area}㎡`, `${d.askingRun} 수집`, `${d.askN}개의 가운데 값`)}><small>호가 중앙</small><b>${eok(d.askMedian)}</b><span>매물 ${d.askN}개</span></div>
     <div class="tile"${src(`${B} 이하 매물`, `${d.inBudget}개`, '직방 매물(+네이버 CSV)', `${d.name} ${d.area}㎡`, `예산 ${B} 이하`, '개수')}><small>${d.budget == null ? '예산 안 매물' : B + ' 이하 매물'}</small><b class="${d.inBudget ? 'down' : ''}">${d.budget == null ? '–' : APX + d.inBudget}<em>${d.budget == null ? '' : '개'}</em></b><span>${d.budget == null ? '내 돈을 넣으면 보여요' : PUB ? '5천만원 단위로 셈' : '예산 기준'}</span></div>`;
   $('#dAreaNote').textContent = d.areas.length > 1 ? '평형마다 따로 ★할 수 있어요' : ''; $('#dAreaNote').parentElement.hidden = d.areas.length < 2; $('#dAreas').hidden = d.areas.length < 2;
-  $('#dAreas').innerHTML = d.areas.length > 1 ? d.areas.map((a) => `<button class="${a.area === d.area ? 'on' : ''}" data-area="${a.area}">${a.watchId ? '★ ' : ''}${a.area}㎡<small>거래 ${a.trades} · 매물 ${a.asks}</small></button>`).join('') : '';
+  $('#dAreas').innerHTML = d.areas.length > 1 ? d.areas.map((a) => `<button class="${a.area === d.area ? 'on' : ''}" data-area="${a.area}"${a.asks ? '' : ' style="opacity:.5"'}>${a.watchId ? '★ ' : ''}${a.area}㎡${a.asks ? ` <small>${a.asks}개</small>` : ''}</button>`).join('') : '';
   document.querySelectorAll('#dAreas [data-area]').forEach((b) => b.onclick = () => openDetail(det.key, b.dataset.area));
   // 고른 평형 칩이 보이게 가로로 옮기고, 오른쪽에 더 있으면 흐리게
   const ch = $('#dAreas'), on = ch.querySelector('.on');
@@ -1664,8 +1668,8 @@ async function wmSelect(x) {
   let body;
   if (x.kind === 'c') {
     const c = x.c, rows = c.areas.filter((a) => a.askCount || a.tradeMedian != null || a.lastTrade || a.watchId);
-    body = `<div class="wname">${esc(cname(c.name, c.dong))}</div><div class="wsub">${esc(c.region)} ${esc(c.dong || '')}</div><p class="stline" id="wmSt"></p>
-      <div class="wmrows">${rows.map((a) => `<div class="wmrow"><b>${a.area}㎡</b><span><small>가장 싼 호가</small>${a.askMin != null ? `<b class="${budgetFor(c.region) != null && a.askMin <= budgetFor(c.region) ? 'down' : ''}">${eok(a.askMin)}</b>${chkTag(a.askMin, a.lastTrade?.price ?? a.tradeMedian)} <small style="display:inline">${a.askCount}개</small>` : '<span class="faint">매물 없음</span>'}</span>
+    body = `<div class="wname">${esc(cname(c.name, c.dong))}</div><div class="wsub">${esc(areaPlace(c))}</div><p class="stline" id="wmSt"></p>${infoLine(hhTxt(c), c.askTotal != null ? `매물 ${c.askTotal}개` : '') ? `<div class="wsub wminfo2">${esc(infoLine(hhTxt(c), c.askTotal != null ? `매물 ${c.askTotal}개` : ''))}</div>` : ''}
+      <div class="wmrows">${rows.map((a) => `<div class="wmrow"><b>${a.area}㎡</b><span><small>가장 싼 호가</small>${a.askMin != null ? `<b class="${budgetFor(c.region) != null && a.askMin <= budgetFor(c.region) ? 'down' : ''}">${eok(a.askMin)}</b>${chkTag(a.askMin, a.lastTrade?.price ?? a.tradeMedian)} <small style="display:inline;white-space:nowrap">부터 · ${a.askCount}개</small>` : '<span class="faint">매물 없음</span>'}</span>
         <span><small>실거래</small>${a.tradeMedian != null ? eok(a.tradeMedian) : a.lastTrade ? `${eok(a.lastTrade.price)} <small style="display:inline">${md(a.lastTrade.date)}</small>` : '–'}</span>
         <button class="addbtn${a.watchId ? ' on' : ''}" data-wmstar="${c.zid}|${a.area}" data-wid="${a.watchId ?? ''}" aria-label="${a.area}㎡ 관심 ${a.watchId ? '빼기' : '넣기'}">${a.watchId ? '★' : '☆'}</button></div>`).join('') || '<p class="note">이 단지는 아직 매물·실거래 자료가 없어요.</p>'}</div>
       <button class="mlink pri wmopen" id="wmOpen">단지 자세히 보기 ›</button>`;
@@ -1707,6 +1711,47 @@ async function wmSelect(x) {
   if (wm.sel !== x || !st) return;
   wm.st?.setMap(null); wm.st = stPin(wm.map, st); $('#wmSt') && ($('#wmSt').innerHTML = stText(st));
 }
+// 지도 검색칸(2026-12-11): 역(카카오 장소, 지하철역) 먼저, 단지(지도에 있는 단지 이름) 다음. 최근 3개는 이 기기에 저장
+const WMR = 'wmRecent-v1';
+const wmRecent = () => { try { return JSON.parse(localStorage.getItem(WMR) || '[]'); } catch { return []; } };
+function wmResShow(items, head) {
+  const box = $('#wmRes');
+  if (!items.length) { box.innerHTML = head ? `<p class="note">${head}</p>` : ''; box.hidden = !head; return; }
+  box.innerHTML = (head ? `<p class="wmrh">${head}</p>` : '') + items.map((x, i) => `<button class="wmri" role="option" data-i="${i}"><span class="wmrk">${x.t === 's' ? '역' : '단지'}</span><b>${esc(x.name)}</b><small>${esc(x.sub || '')}</small></button>`).join('');
+  box.hidden = false;
+  box.querySelectorAll('[data-i]').forEach((b) => b.onclick = () => wmGo(items[+b.dataset.i]));
+}
+let wmQT = 0;
+function wmSearch() {
+  const q = $('#wmQ').value.trim(); clearTimeout(wmQT);
+  if (!q) return wmResShow(wmRecent(), wmRecent().length ? '최근 검색' : '');
+  wmQT = setTimeout(() => {
+    const n = wmNorm(q), cs = n ? (wm.data?.complexes || []).filter((c) => wmNorm(c.name).includes(n)).slice(0, 6).map((c) => ({ t: 'c', name: cname(c.name, c.dong), sub: areaPlace(c), zid: c.zid, lat: c.lat, lng: c.lng })) : [];
+    const fin = (st) => { if ($('#wmQ').value.trim() !== q) return; const all = [...st, ...cs]; wmResShow(all, all.length ? '' : '찾는 역이나 단지가 없어요'); };
+    if (!window.kakao?.maps?.services) return fin([]);
+    new kakao.maps.services.Places().keywordSearch(q.endsWith('역') ? q : q + '역', (res, s) => fin(s === kakao.maps.services.Status.OK
+      ? res.filter((p) => p.category_group_code === 'SW8').slice(0, 5).map((p) => ({ t: 's', name: p.place_name, sub: (p.road_address_name || p.address_name || '').split(' ').slice(0, 3).join(' '), lat: +p.y, lng: +p.x })) : []),
+      { category_group_code: 'SW8', size: 10 });
+  }, 250);
+}
+function wmGo(x) {
+  if (!wm.map) return;
+  localStorage.setItem(WMR, JSON.stringify([x, ...wmRecent().filter((y) => !(y.t === x.t && y.name === x.name))].slice(0, 3)));
+  $('#wmRes').hidden = true; $('#wmQ').value = x.name; $('#wmQ').blur();
+  const at = new kakao.maps.LatLng(x.lat, x.lng);
+  wm.circle?.setMap(null); wm.circle = null;
+  if (x.t === 's') {   // 역: 가격 핀이 보이는 단계로 옮기고 둘레 500m 옅은 원
+    wmClose(); wm.map.setLevel(4); wm.map.setCenter(at);
+    wm.circle = new kakao.maps.Circle({ map: wm.map, center: at, radius: 500, strokeWeight: 1.5, strokeColor: '#257de0', strokeOpacity: 0.55, strokeStyle: 'dash', fillColor: '#257de0', fillOpacity: 0.07 });
+  } else {
+    wm.map.setLevel(3); wm.map.setCenter(at);
+    const c = wm.data.complexes.find((y) => y.zid === x.zid); if (c) wmSelect({ kind: 'c', c });
+  }
+}
+$('#wmQ').addEventListener('input', wmSearch);
+$('#wmQ').addEventListener('focus', wmSearch);
+$('#wmQ').addEventListener('keydown', (e) => { if (e.key === 'Enter') { const f = $('#wmRes [data-i]'); if (f) f.click(); } });
+document.addEventListener('click', (e) => { if (!e.target.closest('.wmsearch')) $('#wmRes').hidden = true; });
 async function wmRefresh() { wm.data = await get('/api/map-complexes'); wmPins(); }
 $('#wMapMe').onclick = () => {
   if (!navigator.geolocation || !wm.map) return alert('이 기기에서는 위치를 알 수 없어요');

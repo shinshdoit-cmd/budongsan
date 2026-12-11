@@ -700,7 +700,7 @@ nav.bottom .tab { position: relative; }
 /* ── 관심 탭 '목록 / 지도'(2026-12-09) ── */
 .wview { margin: 4px 0 12px; }
 #watch.mapmode > :not(.brandrow):not(#wView):not(#wMapView) { display: none !important; }
-.wmap { position: relative; height: calc(100dvh - 210px - env(safe-area-inset-bottom)); min-height: 360px; border-radius: 16px; overflow: hidden; background: var(--tile); }
+.wmap { position: relative; height: calc(100dvh - 264px - env(safe-area-inset-bottom)); min-height: 360px; border-radius: 16px; overflow: hidden; background: var(--tile); }
 .wmap-in { position: absolute; inset: 0; }
 .wmap-me { position: absolute; right: 10px; top: 10px; z-index: 5; width: 40px; height: 40px; border-radius: 12px; border: 1px solid var(--border); background: var(--bg); color: var(--ink); font-size: 20px; cursor: pointer; box-shadow: 0 2px 6px rgba(0,0,0,.15); }
 .wmap-tip { position: absolute; left: 50%; top: 10px; transform: translateX(-50%); z-index: 5; margin: 0; background: rgba(25,31,40,.85); color: #fff; font-size: 12px; font-weight: 600; padding: 6px 12px; border-radius: 999px; white-space: nowrap; }
@@ -741,3 +741,13 @@ nav.bottom .tab { position: relative; }
 
 /* 겹쳐 비교 띠가 떠 있을 때: 띠(약 56px)+틈만큼 아래 여백을 더해 맨 아래 줄이 띠에 가리지 않게(2026-12-11) */
 body.cmpon { padding-bottom: calc(66px + 84px + env(safe-area-inset-bottom)); }
+
+/* 지도 검색칸(2026-12-11) */
+.wmsearch { position: relative; margin: 0 0 8px; }
+.wmsearch input { width: 100%; box-sizing: border-box; height: 46px; border: 1px solid var(--border); border-radius: 12px; padding: 0 14px; font: inherit; font-size: 16px; background: var(--bg); color: var(--ink); }
+.wmres { position: absolute; left: 0; right: 0; top: 50px; z-index: 20; background: var(--bg); border-radius: 12px; box-shadow: 0 6px 22px rgba(0,0,0,.18); max-height: 50dvh; overflow-y: auto; padding: 4px 0; }
+.wmres .note, .wmres .wmrh { margin: 0; padding: 8px 14px; font-size: 12px; color: var(--sub); }
+.wmri { display: flex; align-items: baseline; gap: 8px; width: 100%; border: 0; background: none; text-align: left; padding: 11px 14px; font: inherit; color: var(--ink); cursor: pointer; min-height: 44px; }
+.wmri b { font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wmri small { color: var(--sub); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wmrk { flex: none; font-size: 11px; font-weight: 700; color: var(--brand); border: 1px solid currentColor; border-radius: 6px; padding: 0 5px; }
