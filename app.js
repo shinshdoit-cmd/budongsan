@@ -1590,7 +1590,7 @@ const wmInB = (c) => { const B = budgetFor(c.region); return B != null && c.area
 const wmStar = (c) => c.areas.some((a) => a.watchId);
 async function openWatchMap() {
   const box = $('#wMapIn');
-  $('#wMapLegend').innerHTML = `<span><b style="color:#257de0">파란 핀</b> = 예산 안 · ★ = 관심</span> <button class="wminfo" id="wmInfo" aria-label="지도 핀 설명" aria-expanded="false">ⓘ</button><span class="wmmore" hidden>핀 값은 84㎡에 가까운 평형의 가장 싼 호가예요(<i>실</i> = 매물이 없어 실거래). 노란 테두리 = ★ 단지.${PUB ? '' : ' 더 확대하면 자료 없는 아파트도 회색 핀으로 보여요.'}</span>`;
+  $('#wMapLegend').innerHTML = `<span><b style="color:#257de0">파란 핀</b> = 예산 안 · ★ = 관심</span> <button class="wminfo" id="wmInfo" aria-label="지도 핀 설명" aria-expanded="false">ⓘ</button><span class="wmmore" hidden>핀 값은 84㎡에 가까운 평형의 가장 싼 호가예요(<i>실</i> = 매물이 없어 실거래). 노란 테두리 = ★ 단지.${PUB ? '' : ' 더 확대하면 자료 없는 아파트도 회색 핀으로 보여요.'} 역을 검색하면 그 둘레 아직 자료 모으는 단지 수를 알려 줘요. 찾은 뒤 300세대 미만 단지는 모으지 않을 수 있어요.</span>`;
   $('#wmInfo').onclick = () => { const m = $('#wMapLegend .wmmore'); m.hidden = !m.hidden; $('#wmInfo').setAttribute('aria-expanded', String(!m.hidden)); };
   if (!cfg?.kakaoJsKey) return mapFail(box, new Error('지도 키가 없어요'));
   try { [wm.data] = await Promise.all([get('/api/map-complexes'), loadKakao()]); } catch (e) { return mapFail(box, e); }
@@ -1734,7 +1734,14 @@ function wmSearch() {
       { category_group_code: 'SW8', size: 10 });
   }, 250);
 }
+async function wmWait(x) {
+  const el = $('#wmWait'); el.hidden = true;
+  const r = await fetch('/api/station-priority', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: x.name, lat: x.lat, lng: x.lng }) }).then((y) => y.json()).catch(() => null);
+  if (!r?.waiting || $('#wmQ').value !== x.name) return;
+  el.textContent = `이 역 둘레 아직 자료 모으는 단지 ${r.waiting}곳 · ${r.prio ? '내일 새벽부터 찾아요' : '12월 중 차례로'}`; el.hidden = false;
+}
 function wmGo(x) {
+  $('#wmWait').hidden = true;
   if (!wm.map) return;
   localStorage.setItem(WMR, JSON.stringify([x, ...wmRecent().filter((y) => !(y.t === x.t && y.name === x.name))].slice(0, 3)));
   $('#wmRes').hidden = true; $('#wmQ').value = x.name; $('#wmQ').blur();
@@ -1742,6 +1749,7 @@ function wmGo(x) {
   wm.circle?.setMap(null); wm.circle = null;
   if (x.t === 's') {   // 역: 가격 핀이 보이는 단계로 옮기고 둘레 500m 옅은 원
     wmClose(); wm.map.setLevel(4); wm.map.setCenter(at);
+    wmWait(x);
     wm.circle = new kakao.maps.Circle({ map: wm.map, center: at, radius: 500, strokeWeight: 1.5, strokeColor: '#257de0', strokeOpacity: 0.55, strokeStyle: 'dash', fillColor: '#257de0', fillOpacity: 0.07 });
   } else {
     wm.map.setLevel(3); wm.map.setCenter(at);

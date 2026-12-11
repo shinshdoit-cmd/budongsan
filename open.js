@@ -80,6 +80,8 @@
     if (p === '/api/changes' && !rawStars().length) return J({ ...S.changes, items: [] });
     if (PAIR_API.test(p)) await needPairs();
     if (p === '/api/compare') S.compare ||= await file(S.parts.compare);
+    if (p === '/api/station-priority') { const b = JSON.parse(opt.body || '{}'), w = S.parts.wait ? await file(S.parts.wait) : [];
+      return J({ waiting: w.filter(([a, c]) => ((a - b.lat) * 111) ** 2 + ((c - b.lng) * 88.8) ** 2 < 0.25).length, prio: false }); }
     if (p === '/api/signals') { if (q.get('regions')) { const rs = q.get('regions').split(','); return J(Object.fromEntries(await Promise.all(rs.map(async (r) => [r, await file(S.sigFiles[r] || S.sigFiles['서울'])])))); }
       const r = q.get('region') || '서울'; return J(await file(S.sigFiles[r] || S.sigFiles['서울'])); }
     if (p === '/api/watch' && method === 'POST') {
