@@ -563,7 +563,10 @@ function renderCompare() {
     return { name: nameOf(r), color: SERIES[k], pts: s.map((x) => ({ week: x.week, v: b ? x.value / b * 100 : null })) };
   });
   // 부동산원 지수가 아직 없는 지역(예: 새로 넣은 지역, 금요일 수집 전)은 그래프·결론에서 빼고 표에만 둔다
-  const sets = allSets.filter((x) => x.pts.length >= 2), noIdx = allSets.filter((x) => x.pts.length < 2);
+  const sets0 = allSets.filter((x) => x.pts.length >= 2), noIdx = allSets.filter((x) => x.pts.length < 2);
+  // 기간 전체 자료가 없는 곳(예: 남부 = 동탄 지수가 45주뿐)은 그래프엔 두되 결론 문장 비교에서는 뺀다(표의 '1년 –'과 맞춤, 2026-12-11)
+  const full = sets0.filter((x) => x.pts.length >= home.weeks + 1), short = sets0.filter((x) => !full.includes(x));
+  const sets = full.length ? full : sets0;
   const ch = sets.map((s) => (s.pts.at(-1)?.v ?? 100) / 100 - 1);
   // 결론 한 문장
   const max = Math.max(...ch), ups = sets.filter((s, i) => ch[i] > 0 && max - ch[i] <= 0.03), downs = sets.filter((s, i) => ch[i] < 0);
@@ -575,11 +578,12 @@ function renderCompare() {
     else { const lo = sets[ch.indexOf(Math.min(...ch))]; t += lo && !ups.includes(lo) ? `, ${lo.name}${eun(lo.name)} ${(Math.min(...ch) * 100).toFixed(1)}%예요` : '요'; t = t.replace('올랐고요', '올랐어요').replace('올랐고</em>요', '올랐어요</em>'); }
   } else { const n2 = nm(downs.length ? downs : sets); t = `${n2}${eun(n2)} 모두 <em class="down">${P} 전보다 낮아요</em>`; }
   if (!sets.length) t = '고른 지역은 아직 부동산원 주간 지수가 없어요';
-  $('#cTitle').innerHTML = t + (noIdx.length && sets.length ? `<small class="title-note">${esc(nm(noIdx))}: 부동산원 지수 아직 없음(표의 실거래만)</small>` : '');
+  $('#cTitle').innerHTML = t + (noIdx.length && sets.length ? `<small class="title-note">${esc(nm(noIdx))}: 부동산원 지수 아직 없음(표의 실거래만)</small>` : '')
+    + (full.length && short.length ? `<small class="title-note">${esc(nm(short))}: ${P} 치 지수가 다 있지 않아 문장 비교에서 뺐어요(그래프는 있는 주부터)</small>` : '');
   $('#cKicker').textContent = `${weekLabel(d.week)} · 기간 시작 = 100`;
   $('#cChips').innerHTML = list.map((r, k) => `<span class="chip"><i style="background:${SERIES[k]}"></i>${esc(r.short)}</span>`).join('') + (list.length < 4 ? '<button class="chip add" id="cAdd">+ 추가</button>' : '');
   $('#cAdd') && ($('#cAdd').onclick = () => goTab('region'));
-  if (sets.length) lineChart($('#cChart'), sets, { base: 100, fmt: (v) => v.toFixed(1) }); else $('#cChart').innerHTML = '<p class="note">매주 금요일 부동산원 수집 뒤에 그래프가 생겨요.</p>';
+  if (sets0.length) lineChart($('#cChart'), sets0, { base: 100, fmt: (v) => v.toFixed(1) }); else $('#cChart').innerHTML = '<p class="note">매주 금요일 부동산원 수집 뒤에 그래프가 생겨요.</p>';
   const p84 = d.windows?.label.price, vl = d.windows?.label.volume;
   const st = (label, val, sub, srcAttr = '') => `<div${srcAttr}><small>${label}</small><b>${val}</b>${sub ? `<em>${sub}</em>` : ''}</div>`;
   $('#cTable').innerHTML = list.map((r, k) => `<div class="card2 ccard"><div class="cch"><i style="background:${SERIES[k]}"></i><b>${esc(nameOf(r))}</b>${r.group ? `<small>${r.members.length}곳 평균</small>` : ''}</div><div class="ccgrid">
@@ -785,7 +789,7 @@ function renderDetail() {
   const fade = () => ch.classList.toggle('more', ch.scrollLeft + ch.clientWidth < ch.scrollWidth - 4);
   if (on) ch.scrollLeft = Math.max(0, on.offsetLeft - ch.offsetLeft - (ch.clientWidth - on.offsetWidth) / 2);
   ch.onscroll = fade; requestAnimationFrame(fade);
-  $('#dLegend').innerHTML = `<span><i style="background:var(--s1)"></i>6층 이상</span><span><i class="hollow"></i>1~5층</span><span><i class="bandk"></i>지금 호가</span><span><i class="redline"></i>호가 중앙</span><span><i class="dash"></i>예산</span>`;
+  $('#dLegend').innerHTML = `<span><i style="background:var(--s1)"></i>6층 이상</span><span><i class="hollow"></i>1~5층</span><span><i class="bandk"></i>지금 호가</span><span><i class="redline"></i>호가 중앙</span>${(() => { const v = d.trades.map((t) => t.price).concat(d.asks.map((x) => x.price)); return d.budget && v.length && d.budget >= Math.min(...v) * 0.8 && d.budget <= Math.max(...v) * 1.2 ? '<span><i class="dash"></i>예산</span>' : d.budget ? `<span>예산 ${eok(d.budget)}은 그래프 밖</span>` : ''; })()}`;
   dotChart($('#dChart'), d);
   renderMiniMap(d);
   $('#dTradesT').innerHTML = `최근 거래 ${d.trades.length}건 <small>${last ? `마지막 ${eok(last.price)} (${md(last.date)})` : ''}</small>`;
@@ -1195,8 +1199,8 @@ async function renderRegTiles() {
   const scope = regs.length > 1 ? `${mkt.pick} ${regs.length}곳 평균` : regs[0];
   const zl = d.zones?.length === 1 ? `(${d.zones[0]} 권역 값)` : d.zones?.length > 1 ? (d.zones.length <= 3 ? `(${d.zones.join('·')} 권역 평균)` : `(권역 ${d.zones.length}곳 평균)`) : '';
   $('#tRegTiles').innerHTML = `
-    <div class="tile"${src(`${mkt.pick} 집값 4주`, pc(s4), RONE, '주간 아파트 매매가격지수', scope, '최근 4주 주간 변동률 합')}><small>집값 · 최근 4주</small><b class="${cls(s4)}">${pc(s4)}</b><span>지난주는 ${pc(s?.change)}</span></div>
-    <div class="tile"${src(`${mkt.pick} 전세 4주`, pc(j4), RONE, '주간 아파트 전세가격지수', scope, '최근 4주 주간 변동률 합')}><small>전세 · 최근 4주</small><b class="${cls(j4)}">${pc(j4)}</b><span>지난주는 ${pc(j?.change)}</span></div>
+    <div class="tile"${src(`${mkt.pick} 집값 4주`, pc(s4), RONE, '주간 아파트 매매가격지수', scope, '최근 4주 주간 변동률 합')}><small>집값 4주</small><b class="${cls(s4)}">${pc(s4)}</b><span>지난주는 ${pc(s?.change)}</span></div>
+    <div class="tile"${src(`${mkt.pick} 전세 4주`, pc(j4), RONE, '주간 아파트 전세가격지수', scope, '최근 4주 주간 변동률 합')}><small>전세 4주</small><b class="${cls(j4)}">${pc(j4)}</b><span>지난주는 ${pc(j?.change)}</span></div>
     <div class="tile"${src('사려는 사람 지수', dm ? dm.value.toFixed(1) : '–', RONE, '매매수급지수', zl || scope, '100 초과 = 사려는 사람이 많음')}><small>사려는 사람</small><b>${dm ? dm.value.toFixed(0) : '–'}</b><span>100 넘으면 사는 쪽이 많음${zl ? `<em class="zl">${zl}</em>` : ''}</span></div>`;
 }
 // 어제 이후 바뀐 것(최대 3줄). 예산은 기기마다라서 여기서 센다
@@ -1528,7 +1532,7 @@ function flowMoney() {
 async function flowGroups() {
   if (!home.data) home.data = await get('/api/home');
   const fav = new Set(favGroups());
-  $('#fGroups').innerHTML = home.data.groups.map((g) => `<button class="gchip${fav.has(g.key) ? ' on' : ''}" data-k="${esc(g.key)}"><b>${esc(g.key)}</b><small>${esc(g.members.map((m) => m.split(' ').slice(1).join(' ')).slice(0, 4).join('·'))}${g.members.length > 4 ? ' 등' : ''}</small></button>`).join('');
+  $('#fGroups').innerHTML = home.data.groups.map((g) => `<button class="gchip${fav.has(g.key) ? ' on' : ''}" data-k="${esc(g.key)}"><b>${esc(g.key)}</b><small>${esc(g.members.map((m) => m.split(' ').slice(1).join(' ').replace(/(구|시)$/, '')).slice(0, 4).join('·'))}${g.members.length > 4 ? ' 등' : ''}</small></button>`).join('');
   $('#fGroups').onclick = (e) => { const b = e.target.closest('.gchip'); if (b) b.classList.toggle('on'); };
   $('#fGroupsNext').onclick = () => { localStorage.setItem('favGroups', JSON.stringify([...document.querySelectorAll('#fGroups .gchip.on')].map((b) => b.dataset.k))); tried('groups'); guideStep('rec'); };
   $('#fGroupsSkip').onclick = () => guideStep('rec');
