@@ -789,7 +789,7 @@ function renderDetail() {
   const fade = () => ch.classList.toggle('more', ch.scrollLeft + ch.clientWidth < ch.scrollWidth - 4);
   if (on) ch.scrollLeft = Math.max(0, on.offsetLeft - ch.offsetLeft - (ch.clientWidth - on.offsetWidth) / 2);
   ch.onscroll = fade; requestAnimationFrame(fade);
-  $('#dLegend').innerHTML = `<span><i style="background:var(--s1)"></i>6층 이상</span><span><i class="hollow"></i>1~5층</span><span><i class="bandk"></i>지금 호가</span><span><i class="redline"></i>호가 중앙</span>${(() => { const v = d.trades.map((t) => t.price).concat(d.asks.map((x) => x.price)); return d.budget && v.length && d.budget >= Math.min(...v) * 0.8 && d.budget <= Math.max(...v) * 1.2 ? '<span><i class="dash"></i>예산</span>' : d.budget ? `<span>예산 ${eok(d.budget)}은 그래프 밖</span>` : ''; })()}`;
+  $('#dLegend').innerHTML = `<span><i style="background:var(--s1)"></i>6층 이상</span><span><i class="hollow"></i>1~5층</span><span><i class="bandk"></i>지금 호가</span><span><i class="redline"></i>호가 중앙</span>${(() => { const v = (d.trades || []).map((t) => t.price).concat(d.asks ? d.asks.map((x) => x.price) : [d.askMin, d.askMedian].filter((x) => x != null)); return d.budget && v.length && d.budget >= Math.min(...v) * 0.8 && d.budget <= Math.max(...v) * 1.2 ? '<span><i class="dash"></i>예산</span>' : d.budget ? `<span>예산 ${eok(d.budget)}은 그래프 밖</span>` : ''; })()}`;
   dotChart($('#dChart'), d);
   renderMiniMap(d);
   $('#dTradesT').innerHTML = `최근 거래 ${d.trades.length}건 <small>${last ? `마지막 ${eok(last.price)} (${md(last.date)})` : ''}</small>`;
