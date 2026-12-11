@@ -738,3 +738,6 @@ nav.bottom .tab { position: relative; }
 .wmap-legend .wmmore { flex-basis: 100%; }
 .wminfo { border: 0; background: none; color: var(--faint); font-size: 15px; padding: 4px 6px; min-width: 32px; min-height: 32px; cursor: pointer; }
 #watch.mapmode { padding-bottom: 90px; }
+
+/* 겹쳐 비교 띠가 떠 있을 때: 띠(약 56px)+틈만큼 아래 여백을 더해 맨 아래 줄이 띠에 가리지 않게(2026-12-11) */
+body.cmpon { padding-bottom: calc(66px + 84px + env(safe-area-inset-bottom)); }

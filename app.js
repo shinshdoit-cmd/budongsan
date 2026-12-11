@@ -538,6 +538,7 @@ function renderTrend(inArea) {
 function updateCmpBar() {
   const onR = $('#region').classList.contains('on'), n = home.picked.length;
   $('#cmpBar').hidden = !(onR && n >= 2);
+  document.body.classList.toggle('cmpon', onR && n >= 2);   // 띠가 보이면 목록 아래 여백을 늘려 맨 아래 줄도 누를 수 있게
   $('#cmpText').innerHTML = `<span class="dots">${home.picked.map((_, i) => `<i style="background:${SERIES[i]}"></i>`).join('')}</span>${n}곳 겹쳐서 비교하기`;
 }
 $('#hArea').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; home.area = b.dataset.a; document.querySelectorAll('#hArea button').forEach((x) => x.classList.toggle('on', x === b)); renderHomeList(); };
