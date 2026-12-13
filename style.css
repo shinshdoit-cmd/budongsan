@@ -754,3 +754,26 @@ body.cmpon { padding-bottom: calc(66px + 84px + env(safe-area-inset-bottom)); }
 .wmwait { margin: 8px 0 0; font-size: 13px; font-weight: 600; color: var(--ink); }
 /* 좁은 폰(360폭): '내 돈으로 바꾸기'와 '정렬'이 붙지 않게 정렬 글자는 숨기고 고르는 칸만(2026-12-11) */
 @media (max-width: 380px) { .wbar .sortsel { font-size: 0; gap: 0; } .wbar .sortsel select { font-size: 12px; max-width: 140px; } }
+
+/* 출퇴근으로 찾기(맥미니 앱 전용) */
+.cmgo { display: block; margin: 0 0 8px auto; border: 1px solid var(--border); background: var(--bg); color: var(--ink); border-radius: 999px; padding: 8px 14px; font-size: 13px; min-height: 40px; cursor: pointer; }
+.cmform { margin: 4px 0 14px; }
+.cmrow { display: flex; align-items: center; gap: 10px; border: 1px solid var(--border); border-radius: 12px; padding: 4px 12px; margin-bottom: 8px; }
+.cmrow span { flex: none; width: 34px; color: var(--sub); font-size: 13px; }
+.cmrow input { flex: 1; min-width: 0; border: 0; background: none; color: var(--ink); font-size: 16px; padding: 10px 0; outline: none; }
+.cmrow em { font-style: normal; color: var(--sub); }
+.cmplaces button { display: block; width: 100%; text-align: left; border: 0; border-bottom: 1px solid var(--border); background: none; color: var(--ink); padding: 10px 4px; font-size: 14px; min-height: 44px; cursor: pointer; }
+.cmplaces small { display: block; color: var(--sub); font-size: 12px; }
+.cmcar { display: flex; align-items: center; gap: 8px; font-size: 14px; margin: 6px 0 12px; min-height: 40px; }
+.cmcar input { width: 20px; height: 20px; }
+#cmRun { width: 100%; border: 0; border-radius: 14px; padding: 14px; font-size: 16px; font-weight: 700; background: var(--brand); color: #fff; min-height: 48px; cursor: pointer; }
+.cmcard { display: flex; gap: 12px; align-items: flex-start; }
+.cmcard .cmL { flex: 1; min-width: 0; }
+.cmcard .cmN { font-weight: 700; font-size: 16px; }
+.cmcard .cmS { color: var(--sub); font-size: 13px; margin-top: 2px; }
+.cmcard .cmR { font-size: 13px; margin-top: 8px; line-height: 1.5; word-break: keep-all; }
+.cmcard .cmC { font-size: 13px; color: var(--sub); margin-top: 4px; }
+.cmcard .cmM { flex: none; text-align: right; }
+.cmcard .cmM b { display: block; font-size: 24px; line-height: 1.1; }
+.cmcard .cmM small { color: var(--sub); font-size: 12px; }
+.cmcard a { display: inline-block; margin-top: 6px; font-size: 12px; color: var(--sub); min-height: 24px; }

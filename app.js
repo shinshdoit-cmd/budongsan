@@ -756,7 +756,7 @@ async function searchComplex() {
 const det = { d: null, key: null, from: 'watch', simAll: false, sim: null };
 async function openDetail(key, area) {
   const cur = document.querySelector('.panel.on')?.id;
-  if (cur !== 'detail') det.from = ['rdetail', 'today', 'region'].includes(cur) ? cur : 'watch';
+  if (cur !== 'detail') det.from = ['rdetail', 'today', 'region', 'commute'].includes(cur) ? cur : 'watch';
   det.key = String(key); det.simAll = false;
   const d = det.d = await get(`/api/watch/${encodeURIComponent(det.key)}/detail${area ? `?area=${area}` : ''}`);
   if (d.error) return alert(d.error);
@@ -830,7 +830,7 @@ function renderSimilar() {
   $('#dSimMore') && ($('#dSimMore').onclick = () => { det.simAll = true; renderSimilar(); });
   document.querySelectorAll('#dSim [data-sim]').forEach((el) => el.onclick = () => openDetail(el.dataset.sim, el.dataset.area));
 }
-$('#dBack').onclick = () => { if (det.from === 'rdetail') { showPanel('rdetail', 'region'); renderRegionDetail(); } else if (det.from === 'region') { showPanel('region', 'region'); renderRegion(); } else if (det.from === 'today') goTab('today'); else { showPanel('watch', 'watch'); loadWatch(); } };
+$('#dBack').onclick = () => { if (det.from === 'rdetail') { showPanel('rdetail', 'region'); renderRegionDetail(); } else if (det.from === 'region') { showPanel('region', 'region'); renderRegion(); } else if (det.from === 'today') goTab('today'); else if (det.from === 'commute') { showPanel('commute', 'watch'); renderCommute(); } else { showPanel('watch', 'watch'); loadWatch(); } };
 $('#dStar').onclick = async () => {
   const d = det.d;
   if (d.watched) {
@@ -1779,4 +1779,75 @@ async function renderWatchReq() {
   const rq = (await get('/api/watch-requests').catch(() => [])).filter((r) => r.state !== 'done');
   const L = { waiting: '내일 새벽부터 찾아요', matched: '직방에서 찾음 · 매물 모으는 중', nomatch: '매물 자료를 못 찾음 · 실거래만' };
   $('#wReq').innerHTML = rq.length ? `<div class="sec">지도에서 ★한 곳 <small>자료 모으는 중 ${rq.length}곳</small></div>` + rq.map((r) => `<div class="row"><span>${esc(r.name)} <small>${esc(r.region || '')}</small></span><span class="note">${L[r.state] || ''}</span></div>`).join('') : '';
+}
+
+// ======================================================================
+// 출퇴근으로 집 찾기(2026-12-13, 맥미니 앱 전용): 회사까지 대중교통 시간을 카카오에 그때그때 물어봄(결과는 저장 안 함)
+// 입력(회사·예산·최대 분·자가용)은 이 기기에만 저장
+// ======================================================================
+const CM_KEY = 'commute-v1', CM_DEF = { name: '역삼역', x: 127.0365, y: 37.5006, budget: null, max: 60, car: false };
+const cm = { s: null, rows: null, busy: false };
+const cmLoad = () => { try { return { ...CM_DEF, ...JSON.parse(localStorage.getItem(CM_KEY) || '{}') }; } catch { return { ...CM_DEF }; } };
+const cmSave = () => localStorage.setItem(CM_KEY, JSON.stringify(cm.s));
+const cmKm = (la1, lo1, la2, lo2) => Math.hypot((la1 - la2) * 111, (lo1 - lo2) * 88.8);
+if (!PUB) $('#cmGo').hidden = false;
+$('#cmGo').onclick = () => openCommute();
+$('#cmBack').onclick = () => { showPanel('watch', 'watch'); loadWatch(); };
+function openCommute() {
+  cm.s = cmLoad();
+  $('#cmWork').value = cm.s.name; $('#cmPlaces').innerHTML = '';
+  $('#cmBud').value = cm.s.budget ? +(cm.s.budget / 10000).toFixed(2) : '';
+  $('#cmBud').placeholder = '내 돈 기준';
+  $('#cmBudNote').textContent = cm.s.budget ? '직접 넣은 예산이에요. 비우면 내 돈 탭 기준(지역마다 대출 규칙 반영)으로 봐요.' : '비워 두면 내 돈 탭 기준(지역마다 대출 규칙 반영)으로 봐요.';
+  $('#cmCar').checked = !!cm.s.car;
+  showPanel('commute', 'watch');
+  if (cm.rows) renderCommute(); else runCommute();
+}
+let cmT = null;
+$('#cmWork').oninput = () => { clearTimeout(cmT); const q = $('#cmWork').value.trim(); if (!q || q === cm.s.name) { $('#cmPlaces').innerHTML = ''; return; }
+  cmT = setTimeout(async () => { const r = await get('/api/commute/place?q=' + encodeURIComponent(q)).catch(() => ({ error: '장소를 찾지 못했어요' }));
+    $('#cmPlaces').innerHTML = r.error ? `<p class="note">${esc(r.error)}</p>` : r.places.map((p, i) => `<button data-i="${i}">${esc(p.name)}<small>${esc(p.addr)}</small></button>`).join('');
+    $('#cmPlaces').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; const p = r.places[+b.dataset.i];
+      Object.assign(cm.s, { name: p.name, x: p.x, y: p.y }); cmSave(); $('#cmWork').value = p.name; $('#cmPlaces').innerHTML = ''; runCommute(); };
+  }, 400); };
+$('#cmBud').onchange = () => { const v = parseFloat($('#cmBud').value); cm.s.budget = v > 0 ? Math.round(v * 10000) : null; cmSave(); openCommute(); cm.rows = null; };
+$('#cmCar').onchange = () => { cm.s.car = $('#cmCar').checked; cmSave(); };
+$('#cmRun').onclick = () => runCommute();
+async function runCommute() {
+  if (cm.busy) return; cm.busy = true; cm.rows = null;
+  $('#cmTitle').textContent = ''; $('#cmMax').innerHTML = ''; $('#cmList').innerHTML = '';
+  $('#cmMsg').textContent = `${cm.s.name}까지 가는 길을 카카오에 물어보는 중이에요(5~10초)…`;
+  try {
+    const data = wm.data || (wm.data = await get('/api/map-complexes'));
+    const cands = [];
+    for (const c of data.complexes) {
+      const b = cm.s.budget || budgetFor(c.region); if (!b) continue;
+      const ok = c.areas.filter((a) => a.askMin != null && a.askMin <= b && a.area >= 40); if (!ok.length) continue;   // 40㎡ 미만(원룸·초소형)은 빼고
+      const a = ok.slice().sort((p, q) => Math.abs(p.area - 84) - Math.abs(q.area - 84))[0];
+      cands.push({ c, a, star: c.areas.some((x) => x.watchId != null), km: cmKm(c.lat, c.lng, cm.s.y, cm.s.x), budget: b });
+    }
+    cands.sort((p, q) => p.km - q.km);
+    const pick = [...cands.slice(0, 30), ...cands.slice(30).filter((x) => x.star)].slice(0, 40);
+    if (!pick.length) { $('#cmMsg').textContent = '예산 안 매물이 있는 단지가 없어요. 예산을 바꿔 보세요.'; return; }
+    const r = await fetch('/api/commute', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ x: cm.s.x, y: cm.s.y, car: cm.s.car, zids: pick.map((x) => x.c.zid) }) }).then((x) => x.json());
+    if (r.error) { $('#cmMsg').textContent = r.error; return; }
+    cm.rows = pick.map((x) => ({ ...x, r: r.routes[x.c.zid] || {} })).filter((x) => x.r.min != null).sort((p, q) => p.r.min - q.r.min);
+    cm.car = cm.s.car; renderCommute();
+  } catch (e) { $('#cmMsg').textContent = '길을 못 받아 왔어요. 잠시 뒤 다시 눌러 주세요.'; }
+  finally { cm.busy = false; }
+}
+function renderCommute() {
+  const max = cm.s.max, rows = (cm.rows || []).filter((x) => x.r.min <= max);
+  $('#cmMax').innerHTML = [40, 50, 60, 70].map((m) => `<button data-m="${m}" class="${m === max ? 'on' : ''}">${m}분 안</button>`).join('');
+  $('#cmMax').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; cm.s.max = +b.dataset.m; cmSave(); renderCommute(); };
+  $('#cmTitle').textContent = `${cm.s.name}까지 ${max}분 안 단지 ${rows.length}곳`;
+  $('#cmMsg').textContent = rows.length ? '대중교통 시간이 짧은 순 · 회사에서 가까운 예산 안 단지 30곳(★ 포함)만 물어봤어요' : `${max}분 안에 가는 단지가 없어요. 위에서 시간을 늘려 보세요.`;
+  $('#cmList').innerHTML = rows.map((x, i) => `<div class="card2 click cmcard" data-i="${i}">
+    <div class="cmL"><div class="cmN">${x.star ? '★ ' : ''}${esc(x.c.name)}</div>
+      <div class="cmS">${esc(areaPlace(x.c))} · ${x.a.area}㎡ ${eok(x.a.askMin)}부터</div>
+      <div class="cmR">${esc(x.r.line || '')}${x.r.transfers ? ` · 환승 ${x.r.transfers}번` : ' · 환승 없음'}</div>
+      ${cm.car && x.r.carMin != null ? `<div class="cmC">🚗 자가용 ${x.r.carMin}분</div>` : ''}
+      ${x.r.link ? `<a href="${esc(x.r.link)}" target="_blank" rel="noopener">카카오맵에서 길 보기</a>` : ''}</div>
+    <div class="cmM"><b>${x.r.min}분</b><small>대중교통</small></div></div>`).join('');
+  $('#cmList').onclick = (e) => { if (e.target.closest('a')) return; const el = e.target.closest('.cmcard'); if (!el) return; const x = rows[+el.dataset.i]; openDetail('z' + x.c.zid, x.a.area); };
 }
