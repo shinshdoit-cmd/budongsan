@@ -12,7 +12,7 @@ const esc = (x) => String(x ?? '').replace(/[&<>"']/g, (c) => '&#' + c.charCodeA
 const get = async (u) => { const r = await fetch(u), d = await r.json(); if (!r.ok) throw new Error(d.error || u); return d; };
 const post = (u, body, method = 'POST') => fetch(u, { method, ...(body && { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }) }).then((r) => r.json()).catch(() => ({ error: '연결이 안 돼요. 잠시 뒤 다시 눌러 주세요.' }));
 const store = { get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* 저장이 막힌 기기 */ } } };
-const pc = (x, d = 2) => (x == null ? '–' : (x > 0 ? '+' : x < 0 ? '−' : '') + Math.abs(x * 100).toFixed(d));   // 0.012 → +1.20
+const pc = (x, d = 2) => { if (x == null) return '–'; const s = Math.abs(x * 100).toFixed(d); return (+s === 0 ? '' : x > 0 ? '+' : '−') + s; };   // 0.012 → +1.20
 const cl = (x) => (x > 0 ? 'up' : x < 0 ? 'down' : '');
 const ek = (v) => (v == null ? '–' : String(+(v / 10000).toFixed(1)));   // 만원 → 억
 const won = (v) => (v >= 10000 ? ek(v) + '억' : Math.round(v).toLocaleString() + '만');
