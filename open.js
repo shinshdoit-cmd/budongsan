@@ -18,8 +18,13 @@
   const PAIR_API = /^\/api\/(watch|weekly-summary|changes|gap|map-complexes|complex-search|similar)/;
   const chunk = (zid) => (chunks[zid] ||= realFetch(`c/${zid}.json`, { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : null)).catch(() => null));
 
+  // 평형은 84.5~85.0 → 84, 59.5~60.0 → 59로 묶여 온다(src/area.js). 예전 별의 85·60은 묶인 84·59로 잇고,
+  // 그 단지에 묶인 면적(m)이 없고 85.0을 넘는 평형만 있거나 새로 누른 별(x)이면 그대로 둔다
+  const has = (zid, area) => (cBy[zid]?.areas || []).find((a) => a.area === area);
+  const viewArea = (zid, a) => ((a === 60 || a === 85) && !has(zid, a) ? a - 1 : a);
+  const eff = (s) => ((s.area !== 60 && s.area !== 85) || (has(s.zid, s.area) && (s.x || !has(s.zid, s.area - 1)?.m)) ? s.area : s.area - 1);
   // ★ 목록: [{ zid, area }]. 번호 = 단지번호×1000 + 평형(같은 단지·평형은 하나)
-  const stars = () => { try { return JSON.parse(localStorage.getItem(STAR) || '[]').filter((s) => cBy[s.zid]); } catch { return []; } };
+  const stars = () => { const by = new Map(); for (const s of rawStars()) if (cBy[s.zid]) { const area = eff(s); by.set(`${s.zid}|${area}`, { zid: s.zid, area }); } return [...by.values()]; };
   const saveStars = (a) => localStorage.setItem(STAR, JSON.stringify(a));
   const sid = (zid, area) => zid * 1000 + area;
   const starOf = (zid, area) => (stars().some((s) => s.zid === zid && s.area === area) ? sid(zid, area) : null);
@@ -61,7 +66,7 @@
   }
   async function detail(key, wantArea) {
     const k = keyOf(key); const c = k && cBy[k.zid]; if (!c) return J({ error: '없는 단지' }, 404);
-    const zid = k.zid, area = Number(wantArea) || k.area || pick84(zid);
+    const zid = k.zid, area = viewArea(zid, Number(wantArea) || k.area || pick84(zid));
     const ch = await chunk(zid);
     const areas = c.areas.map((a) => ({ ...a, watchId: starOf(zid, a.area) }));
     if (!areas.some((a) => a.area === area)) areas.push({ area, trades: 0, asks: 0, lastTrade: null, askMedian: null, watchId: starOf(zid, area) });
@@ -87,12 +92,12 @@
     if (p === '/api/watch' && method === 'POST') {
       let b = {}; try { b = JSON.parse(opt.body || '{}'); } catch {}
       const zid = Number(b.zigbang_id); if (!cBy[zid]) return J({ error: '수집 대상 단지가 아니에요' }, 400);
-      const area = Math.round(Number(b.area)) || pick84(zid), a = stars();
-      if (!a.some((s) => s.zid === zid && s.area === area)) { a.push({ zid, area }); saveStars(a); }
+      const area = viewArea(zid, Math.round(Number(b.area)) || pick84(zid));
+      if (!stars().some((s) => s.zid === zid && s.area === area)) saveStars([...rawStars(), { zid, area, ...((area === 60 || area === 85) && { x: 1 }) }]);
       return J({ ok: true, id: sid(zid, area) });
     }
     let m = p.match(/^\/api\/watch\/(\d+)$/);
-    if (m && method === 'DELETE') { const k = keyOf(m[1]); saveStars(stars().filter((s) => !(k && s.zid === k.zid && s.area === k.area))); return J({ ok: true }); }
+    if (m && method === 'DELETE') { const k = keyOf(m[1]); saveStars(rawStars().filter((s) => !(k && s.zid === k.zid && eff(s) === k.area))); return J({ ok: true }); }
     if (method !== 'GET') return J({ error: '이 주소에서는 할 수 없는 일이에요' }, 400);
     if (p === '/api/watch/list') return J(stars().map((s) => ({ id: sid(s.zid, s.area), name: cBy[s.zid].name, zids: [s.zid], area: s.area })));
     if (p === '/api/weekly-summary') return J({ generatedAt: S.generatedAt, budget: null, askingRun: S.askingRun, tradeWindow: S.tradeWindow,
@@ -113,15 +118,15 @@
     if (p === '/api/watch-requests') return J([]);
     if (p === '/api/compare') return J((q.get('r') || '').split(',').filter(Boolean).slice(0, 4).map((l) => S.compare[l]).filter(Boolean));
     if (p === '/api/complex-search') {
-      const n = nospace(q.get('q'));
-      const found = !n ? [] : S.complexes.filter((c) => nospace(c.name + c.molit_name + c.dong + c.region).includes(n)).slice(0, 20)
-        .map((c) => ({ ...c, areas: c.areas.map((a) => ({ ...a, watchId: starOf(Number(c.zigbang_id), a.area) })) }));
-      const pending = n ? S.pending.filter((x) => nospace((x.molit_name || '') + (x.dong || '')).includes(n)).slice(0, 5) : [];
-      return J(q.get('v') === '2' ? { found, pending } : found);
+      const ws = String(q.get('q') || '').split(/\s+/).filter(Boolean), from = Math.max(0, Math.floor(Number(q.get('from'))) || 0), all = (s) => ws.every((w) => s.includes(w));   // 띄어 쓴 말은 말마다 모두
+      const hit = q.get('zids') ? q.get('zids').split(',').slice(0, 20).map((z) => cBy[z]).filter(Boolean) : !ws.length ? [] : S.complexes.filter((c) => all(nospace(c.name + c.molit_name + c.dong + c.region)));
+      const found = hit.slice(from, from + 20).map((c) => ({ ...c, areas: c.areas.map((a) => { const z = Number(c.zigbang_id), x = pair(z, a.area) || {}; return { ...a, askMin: x.askMin ?? null, askBins: x.askBins || null, watchId: starOf(z, a.area) }; }) }));
+      const pending = ws.length && !from ? S.pending.filter((x) => all(nospace((x.molit_name || '') + (x.dong || '')))).slice(0, 5) : [];
+      return J(q.get('v') === '2' ? { found, pending, total: hit.length } : found);
     }
     m = p.match(/^\/api\/watch\/([^/]+)\/detail$/);
     if (m) return detail(decodeURIComponent(m[1]), q.get('area'));
-    if (p === '/api/similar') { const k = keyOf(q.get('complex')); if (!k) return J({ error: '기준 단지를 찾지 못했습니다' }, 404); return similar(k.zid, Number(q.get('area')) || k.area || pick84(k.zid)); }
+    if (p === '/api/similar') { const k = keyOf(q.get('complex')); if (!k) return J({ error: '기준 단지를 찾지 못했습니다' }, 404); return similar(k.zid, viewArea(k.zid, Number(q.get('area')) || k.area || pick84(k.zid))); }
     if (p === '/api/home') return J(S.api['/api/home']);
     const key = p + (u.search || '');
     if (key in S.api) return J(S.api[key]);

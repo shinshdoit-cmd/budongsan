@@ -31,13 +31,13 @@ const I = (n) => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${PATHS[
 const face = (m, s) => `<svg class="h" width="${s}" height="${s}" viewBox="-14 -10 228 214" aria-hidden="true"><g filter="url(#stk)" stroke-linecap="round" stroke-linejoin="round">${FACES[m]}</g></svg>`;
 
 // ---------- 상태 ----------
-const S = { tab: 'today', mine: null, pick: '서울', met: 'w4', view: 'all', cmp: null, g: null, all: false, x: null, prev: 'star', smap: false, m: null, fit: 'all', fitN: 20, yr: 2, dot: null, more: false };
+const S = { tab: 'today', mine: null, pick: '서울', met: 'w4', view: 'all', cmp: null, g: null, all: 0, x: null, prev: 'star', smap: false, m: null, fit: 'all', fitN: 20, yr: 2, dot: null, more: false };
 const D = { cfg: {}, home: null, sig: {}, reg: {}, X: null, Z: null, W: new Map(), starId: new Map(), chg: new Map(), chgAt: null, det: new Map(), sim: new Map(), settings: null };
 
 // 내 돈(이 기기에만). 옛 저장값의 '기타 대출(other)'은 신용대출로 옮긴다. 계산 방식이 같아 살 수 있는 집값은 그대로다
 function readMoney() {
   const o = store.get('money-v1', null) || {};
-  return { cash: o.cash ?? null, credit: o.credit ?? (o.corp == null ? o.other || 0 : 0), corp: o.corp || 0, yrs: o.yrs === 5 ? 5 : 10, income: o.income || 0, first: o.first !== false, bank: o.bank || 0 };
+  return { cash: o.cash ?? null, credit: o.credit ?? (o.corp == null ? o.other || 0 : 0), corp: o.corp || 0, corpRate: typeof o.corpRate === 'number' && o.corpRate >= 0 ? o.corpRate : null, yrs: o.yrs === 5 ? 5 : 10, income: o.income || 0, first: o.first !== false, bank: o.bank || 0 };
 }
 function saveMoney() { store.set('money-v1', { ...store.get('money-v1', {}), ...S.m, other: S.m.credit + S.m.corp }); }
 S.m = readMoney();
@@ -72,7 +72,7 @@ const loadComplexes = () => once('complexes', async () => {
   D.Z = new Map(m.complexes.map((c) => [c.zid, c])); D.X = new Map(); D.run = g.run;
   for (const r of g.rows) {
     const c = D.Z.get(r.zid) || {};
-    D.X.set(`${r.zid}|${r.area}`, { z: r.zid, a: r.area, n: shortName(r.complex, r.dong), r: r.region, dg: r.dong || '', hh: c.households, lat: c.lat, lng: c.lng, ...lowest(r.askMin, r.askMedian, r.askBins), med: r.askMedian, cnt: r.askCount, tr: r.tradeMedian ?? c.areas?.find((q) => q.area === r.area)?.lastTrade?.price ?? null, tn: r.tradeCount, gap: r.gap, bins: r.askBins });
+    D.X.set(`${r.zid}|${r.area}`, { z: r.zid, a: r.area, n: shortName(r.complex, r.dong), r: r.region, dg: r.dong || '', hh: c.households, lat: c.lat, lng: c.lng, ...(r.askLow != null ? { min: r.askLow, skip: r.askSkip } : lowest(r.askMin, r.askMedian, r.askBins)), med: r.askMedian, cnt: r.askCount, tr: r.tradeMedian ?? c.areas?.find((q) => q.area === r.area)?.lastTrade?.price ?? null, tn: r.tradeCount, gap: r.gap, bins: r.askBins });
   }
 });
 const loadStars = async () => {
@@ -125,17 +125,19 @@ const mood = () => (D.home ? { 1: 'up', '-1': 'down', 0: 'base' }[move(now(S.pic
 
 // ---------- 예산: 내 돈에서 계산 ----------
 // 규정(2026-12-26 다시 확인): 주담대 한도 15억 이하 6억·25억 이하 4억·초과 2억, 규제지역 LTV 40%(생애 첫 집 70%), DSR 40%에 스트레스 +3%p
-// 33곳 모두 규제지역. 다른 대출은 주담대 금리 +1%p로 어림한다
+// 33곳 모두 규제지역. 다른 대출은 주담대 금리 +1%p로 어림한다(회사 대출은 금리를 직접 넣을 수 있다)
 const cap = (p) => (p <= 150000 ? 60000 : p <= 250000 ? 40000 : 20000);
 const rate = () => D.home?.rates?.mortgage?.value ?? 4.5;
-const pmt = (L, y, n = 360) => { const i = y / 1200; return L * i / (1 - (1 + i) ** -n); };
+const pmt = (L, y, n = 360) => { const i = y / 1200; return !i ? L / n : L * i / (1 - (1 + i) ** -n); };
 const fromPay = (p, y) => { const i = y / 1200; return p <= 0 ? 0 : p * (1 - (1 + i) ** -360) / i; };
 const taxRate = (p) => { const e = p / 10000; return e <= 6 ? .01 : e <= 9 ? (e * 2 / 3 - 3) / 100 : .03; };
 const feeRate = (p) => { const e = p / 10000; return e < 9 ? .004 : e < 12 ? .005 : e < 15 ? .006 : .007; };
+// a: 평형. 전용 85㎡를 넘으면 농어촌특별세 0.2%(85.0 이하는 84로 묶여 오므로 85부터가 초과)
 const firstCut = (p, f) => (f && p <= 120000 ? Math.min(200, p * taxRate(p)) : 0);
-const cost = (p, f) => p * taxRate(p) * 1.1 - firstCut(p, f) + p * feeRate(p) * 1.1 + p * .003;
+const cost = (p, f, a = 0) => p * taxRate(p) * 1.1 + (a >= 85 ? p * .002 : 0) - firstCut(p, f) + p * feeRate(p) * 1.1 + p * .003;
 const others = (m) => m.credit + m.corp;
-const corpPay = (m) => (m.corp ? pmt(m.corp, rate() + 1, m.yrs * 12) : 0);
+const corpRate = (m) => m.corpRate ?? rate() + 1;
+const corpPay = (m) => (m.corp ? pmt(m.corp, corpRate(m), m.yrs * 12) : 0);
 function loan(m, p) {
   let L = Math.min(cap(p), m.bank || 1e9, p * (m.first ? .7 : .4));
   if (m.income) L = Math.min(L, fromPay((m.income * .4 - ((m.credit ? pmt(m.credit, rate() + 1, 60) : 0) + corpPay(m)) * 12) / 12, rate() + 3));
@@ -147,8 +149,8 @@ function afford(m) {
   const p = Math.floor(lo / 100) * 100, L = loan(m, p);
   return { p, L, mo: pmt(L, rate()), mc: m.credit * (rate() + 1) / 1200, mk: corpPay(m), c: cost(p, m.first) };
 }
-function buy(m, p) {   // 이 값에 사면: 필요한 만큼만 주담대를 받는다
-  const lack = p + cost(p, m.first) - m.cash - others(m), L = Math.min(Math.max(0, lack), loan(m, p));
+function buy(m, p, a) {   // 이 값에 사면: 필요한 만큼만 주담대를 받는다
+  const lack = p + cost(p, m.first, a) - m.cash - others(m), L = Math.min(Math.max(0, lack), loan(m, p));
   return { L, s: lack - L, mo: pmt(L, rate()) + m.credit * (rate() + 1) / 1200 + corpPay(m) };
 }
 const hasMoney = () => S.m.cash != null;
@@ -264,15 +266,14 @@ const V = {
   today() {
     const n = now(S.pick), a = S.pick === '서울' ? S.mine : S.pick, A = move(now(a).s4), B = move(now('서울').s4), p = (v) => pc(v / 100) + '%', R = D.home.rates, dm = n.dm;
     const say = (v) => (v > 0 ? '올라요' : v < 0 ? '내려요' : '그대로예요'), and = (v) => (v > 0 ? '오르고' : v < 0 ? '내리고' : '그대로고');
-    const [, mo, d] = D.home.week.split('-').map(Number), today = kst(), pre = (D.sig['서울'].presales || []).filter((x) => x.receipt_end >= today).sort((x, y) => (x.receipt_begin < y.receipt_begin ? -1 : 1)).slice(0, 3);
-    return brand() + `<div class="hero"><p class="k">${mo}월 ${['첫', '둘', '셋', '넷', '다섯'][Math.ceil(d / 7) - 1]}째 주 집값</p><h1>${A === B ? `${esc(a)}도<br>서울도 ${say(A)}` : `${esc(a)}${batchim(a) ? '은' : '는'} ${and(A)}<br>서울은 ${say(B)}`}</h1>
+    const [, mo, d] = D.home.week.split('-').map(Number), today = kst(), pre = (D.sig['서울'].presales || []).filter((x) => x.receipt_end >= today).sort((x, y) => (x.receipt_begin < y.receipt_begin ? -1 : 1));
+    return brand() + `<div class="hero"><button class="chg" data-mine>내 지역 바꾸기</button><p class="k">${mo}월 ${['첫', '둘', '셋', '넷', '다섯'][Math.ceil(d / 7) - 1]}째 주 집값</p><h1>${A === B ? `${esc(a)}도<br>서울도 ${say(A)}` : `${esc(a)}${batchim(a) ? '은' : '는'} ${and(A)}<br>서울은 ${say(B)}`}</h1>
 <div class="seg" id="pk">${[S.mine, '서울', '경기남부'].map((k, i) => `<button data-k="${esc(k)}" class="${k === S.pick ? 'on' : ''}">${i ? '' : `<svg class="ms" viewBox="0 0 24 24">${PATHS.star}</svg>`}${esc(k)}</button>`).join('')}</div>
 <div class="hr"><div><div class="big" style="margin-top:18px"><i>${n.s4 > 0 ? '▲' : n.s4 < 0 ? '▼' : ''}</i>${Math.abs(n.s4).toFixed(2)}<small>%</small></div><p class="k" style="margin-top:4px">최근 4주 동안</p></div><div class="hop">${face(mood(), 138)}</div></div><div id="hc"></div></div>
 <div class="sheet"><div class="grab"></div><div class="t2"><div class="tile">지난주 집값<b class="${cl(n.s1)}">${p(n.s1)}</b>매주 금요일에 바뀌어요</div><div class="tile">전세 4주<b class="${cl(n.j4)}">${p(n.j4)}</b>지난주 ${p(n.j1)}</div></div>
 ${dm == null ? '' : `<div class="tile wide"><span>집을 사려는 사람이<b>${dm >= 110 ? '훨씬 많아요' : dm > 100 ? '조금 많아요' : dm >= 90 ? '조금 적어요' : '훨씬 적어요'}</b></span><span class="rt">점수 <span class="j sc">${dm}</span><br>100이 보통</span></div>`}
-<button class="btn s" data-mine>내 지역 바꾸기</button>
 <h3>대출 <small>어느 지역이든 같아요</small></h3><div class="box"><div class="t2"><div>기준금리<div class="j rt32">${R.base.value.toFixed(2)}%</div><span class="sub">${+R.base.period.slice(4)}월</span></div><div>주택담보대출<div class="j rt32">${rate().toFixed(2)}%</div><span class="sub">${+R.mortgage.period.slice(4)}월${R.mortgagePrev ? ` · 전달보다 ${pc((R.mortgage.value - R.mortgagePrev.value) / 100)}%p` : ''}</span></div></div><button class="btn" data-t="money">얼마까지 살 수 있을까?</button></div>
-<h3>지금 넣을 수 있는 청약 <small>서울·경기남부</small></h3><div>${pre.map((x) => `<a class="ln" ${/^https:/.test(x.url || '') ? `href="${esc(x.url)}" target="_blank" rel="noopener"` : ''}><span><b>${esc(x.house_nm)}</b><br><span class="sub">${esc(x.region)} · ${(x.total_units || 0).toLocaleString()}세대${x.min_price ? ` · ${ek(x.min_price)}억부터` : ''}</span></span><span class="tag">${x.receipt_begin > today ? md(x.receipt_begin) + ' 시작' : md(x.receipt_end) + ' 마감'}</span></a>`).join('') || '<p class="sub">지금은 받고 있거나 곧 시작하는 청약이 없어요.</p>'}</div></div>`;
+<h3>청약 일정 <small>서울·경기남부</small></h3><div>${pre.map((x) => `<a class="ln" ${/^https:/.test(x.url || '') ? `href="${esc(x.url)}" target="_blank" rel="noopener"` : ''}><span><b>${esc(x.house_nm)}</b><br><span class="sub">${esc(x.region)} · ${(x.total_units || 0).toLocaleString()}세대${x.min_price ? ` · ${ek(x.min_price)}억부터` : ''}</span></span><span class="tag">${x.receipt_begin > today ? md(x.receipt_begin) + ' 시작' : md(x.receipt_end) + ' 마감'}</span></a>`).join('') || '<p class="sub">지금은 받고 있거나 곧 시작하는 청약이 없어요.</p>'}</div></div>`;
   },
   region() {
     const [, f, d] = MET[S.met], G = S.view === 'all', cmp = G && S.cmp;
@@ -284,12 +285,12 @@ ${dm == null ? '' : `<div class="tile wide"><span>집을 사려는 사람이<b>$
 <div class="list">${cmp ? '<p class="sub pad">4곳까지 골라 겹쳐 봐요</p>' : ''}${r.map((x, i) => { const q = cmp ? S.cmp.indexOf(x.k) : -1, top = !i && !cmp; return `<button class="row ${top ? 'top' : ''}" data-g="${esc(x.to)}"><span class="no" ${cmp ? `style="background:${q < 0 ? 'var(--soft2)' : CMP[q]};color:#141414"` : ''}>${cmp ? (q < 0 ? '' : '✓') : i + 1}</span><span><span class="n">${esc(x.k)}</span><span class="sub">${esc(x.sub)}</span></span><span class="r"><span class="v ${cl(x.v)}">${pc(x.v, d)}<small>%</small></span><span class="m ${cl(x.v)}"><i style="width:${Math.abs(x.v) / mx * 100}%"></i></span></span>${top ? face(x.v > 0 ? 'up' : x.v < 0 ? 'down' : 'base', 68) : ''}</button>`; }).join('')}${none.map((x) => `<button class="row" data-g="${esc(x.to)}"><span class="no off"></span><span class="n">${esc(x.k)}</span><span class="sub">자료 모으는 중</span></button>`).join('')}</div></div>`;
   },
   group() {
-    const g = D.home.groups.find((x) => x.key === S.g), main = g.change52w ?? g.change13w, L = line(g.members), ok = need(D.X, loadComplexes), top = ok ? groupTop(g) : [], shown = top.slice(0, S.all ? 40 : 7);
+    const g = D.home.groups.find((x) => x.key === S.g), main = g.change52w ?? g.change13w, L = line(g.members), ok = need(D.X, loadComplexes), top = ok ? groupTop(g) : [], shown = top.slice(0, S.all || 7);
     S.vb = ok ? box(top.slice(0, 7).map((r) => r.x)) : VB[g.city === '서울' ? 'seoul' : 'gg']; S.top = top.slice(0, 7);
     return bar(g.key) + `<div class="map s" id="mp">${map(S.vb, g)}</div><div class="sheet"><div class="grab"></div><div class="blue"><div class="peek">${face(g.change4w > 0 ? 'up' : 'down', 92)}</div><p><b>${g.change52w != null ? '1년 새 집값' : '최근 석 달 집값'}</b></p><div class="big" style="font-size:62px;margin-top:4px">${pc(main, 1)}<small>%</small></div><p style="margin-top:8px">1주 <b>${pc(g.change1w)}%</b> · 4주 <b>${pc(g.change4w)}%</b>${g.change104w != null ? ` · 2년 <b>${pc(g.change104w, 1)}%</b>` : ''}</p></div>
 ${L ? `<h3>${L.length >= 104 ? '2년' : `${L.length - 1}주`} 흐름 <small>점선은 서울 전체</small></h3><div class="fig" id="gl"></div>` : ''}
 <h3>구별로 보면 <small>최근 4주</small></h3><div class="gu">${g.members.map((m) => { const r = D.reg[m]; return `<div class="tile">${esc(gu(m))}<b class="${cl(r?.w4)}">${pc(r?.w4)}%</b>${r?.med ? `84㎡ ${ek(r.med)}억` : ''}</div>`; }).join('')}</div>
-<h3>단지 <small>${ok ? `모은 단지 ${top.length}곳, 큰 단지부터` : ''}</small></h3>${ok ? `<div class="list">${shown.map(({ k, x }, i) => `<button class="row" data-x="${k}"><span class="no">${i + 1}</span><span><span class="n">${esc(x.n)}</span><span class="sub">${esc(gu(x.r))} · ${x.a}㎡ · 매물 ${x.cnt}개</span></span><span class="r"><span class="v">${ek(x.med)}<small>억</small></span><span class="sub">실거래 ${x.tr == null ? '없음' : ek(x.tr) + '억'}</span></span></button>`).join('')}</div>${top.length > shown.length && !S.all ? '<button class="btn s" id="ga">단지 더 보기</button>' : ''}` : wait()}</div>`;
+<h3>단지 <small>${ok ? `모은 단지 ${top.length}곳, 큰 단지부터` : ''}</small></h3>${ok ? `<div class="list">${shown.map(({ k, x }, i) => `<button class="row" data-x="${k}"><span class="no">${i + 1}</span><span><span class="n">${esc(x.n)}</span><span class="sub">${esc(gu(x.r))} · ${x.a}㎡ · 매물 ${x.cnt}개</span></span><span class="r"><span class="v">${ek(x.med)}<small>억</small></span><span class="sub">실거래 ${x.tr == null ? '없음' : ek(x.tr) + '억'}</span></span></button>`).join('')}</div>${top.length > shown.length ? '<button class="btn s" id="ga">단지 더 보기</button>' : ''}` : wait()}</div>`;
   },
   star() {
     const ready = need(jobs.starsOk, () => starsReady().then(() => { jobs.starsOk = true; })), more = need(D.X, loadComplexes);
@@ -302,11 +303,11 @@ ${S.smap ? '<div id="wm"></div>' : ''}<div class="list" style="margin-top:14px">
   home() {
     const x = D.det.get(S.x);
     if (!need(x, () => loadDetail(S.x))) { const q = xOf(S.x); return bar(q?.n || '') + `<div class="hero pb"><p class="k">&nbsp;</p><h1 class="t33">불러오는<br>중이에요</h1></div><div class="sheet"><div class="grab"></div>${wait('key')}</div>`; }
-    const k = x.k, m = S.m, B = budget(), n = inBudget(x, B), y = hasMoney() && x.min != null ? buy(m, x.min) : null, T = x.t.slice().sort((a, b) => (a.date < b.date ? 1 : -1)), last = T[0], sim = D.sim.get(k);
+    const k = x.k, m = S.m, B = budget(), n = inBudget(x, B), y = hasMoney() && x.min != null ? buy(m, x.min, x.a) : null, T = x.t.slice().sort((a, b) => (a.date < b.date ? 1 : -1)), last = T[0], sim = D.sim.get(k);
     const fact = [`${gu(x.r)} ${x.dg}`, x.y && `${x.y}년`, x.hh && `${x.hh.toLocaleString()}세대`].filter(Boolean).join(' · ');
     return bar(x.n, star(k)) + `<div class="hero pb"><p class="k">${esc(fact)}</p>${x.as.length > 1 ? `<div class="ars" id="as">${x.as.map((a) => `<button data-k="${x.z}|${a}" class="${a === x.a ? 'on' : ''}">${a}㎡</button>`).join('')}</div>` : ''}<div class="hr" style="margin-top:14px"><div><p class="lab">${x.min != null ? '가장 싼 매물' : last ? '지금은 매물 없음' : '매물 없음'}${x.as.length > 1 ? '' : ` · ${x.a}㎡`}</p>${x.min != null || last ? `<div class="big" style="margin-top:8px">${ek(x.min ?? last.price)}<small>억</small></div>` : ''}${x.min == null && last ? `<p class="k" style="margin-top:6px">${dot(last.date)} 실제 거래</p>` : ''}</div>${face('key', 118)}</div></div>
 <div class="sheet"><div class="grab"></div><div class="t3"><div class="tile">실제 거래<b>${x.tr != null ? ek(x.tr) + '억' : last ? ek(last.price) + '억' : '–'}</b>${x.tr != null ? `석 달 ${x.tn}건` : last ? dot(last.date) : '거래 없음'}</div><div class="tile">지금 호가<b>${x.med != null ? ek(x.med) + '억' : '–'}</b>매물 ${x.cnt}개</div><div class="tile">실거래보다<b class="${cl(x.gap)}">${x.gap == null ? '–' : pc(x.gap, 1) + '%'}</b>${x.gap == null ? (x.med == null ? '매물 없음' : '석 달 거래 없음') : `${won(Math.abs(x.med - x.tr))} ${x.med >= x.tr ? '높음' : '낮음'}`}</div></div>
-${x.min == null ? '' : y ? `<h3>이 집을 사면 <small>예산 안 매물 ${n ? `${x.asks ? '' : '약 '}${n}개` : '0개'}</small></h3><button class="buy" data-t="money"><span>주담대<b>${ek(y.L)}억</b></span><span>매달<b>${Math.round(y.mo).toLocaleString()}만</b></span><span>${y.s > 0 ? '더 필요한 돈' : y.s < 0 ? '남는 돈' : '세금·중개비'}<b>${won(y.s ? Math.abs(y.s) : cost(x.min, m.first))}</b></span></button>` : '<h3>이 집을 사면</h3><button class="btn" data-t="money" style="margin-top:0">내 돈 넣어 보기</button>'}
+${x.min == null ? '' : y ? `<h3>이 집을 사면 <small>예산 안 매물 ${n ? `${x.asks ? '' : '약 '}${n}개` : '0개'}</small></h3><button class="buy" data-t="money"><span>주담대<b>${ek(y.L)}억</b></span><span>매달<b>${Math.round(y.mo).toLocaleString()}만</b></span><span>${y.s > 0 ? '더 필요한 돈' : y.s < 0 ? '남는 돈' : '세금·중개비'}<b>${won(y.s ? Math.abs(y.s) : cost(x.min, m.first, x.a))}</b></span></button>` : '<h3>이 집을 사면</h3><button class="btn" data-t="money" style="margin-top:0">내 돈 넣어 보기</button>'}
 <div class="hr mid" style="margin:28px 0 8px"><div><h3 style="margin:0">실거래가 추이</h3><span class="sub" id="tc"></span></div>${seg('yr', [[1, '1년'], [2, '2년']], S.yr)}</div><div class="fig" id="dc" style="height:230px"></div><div class="dcap" id="dt" hidden></div>
 <div>${T.slice(0, S.more ? 30 : 3).map((t) => `<div class="ln"><span class="sub">${dot(t.date)}${t.floor != null ? ` · ${t.floor}층` : ''}</span><b class="j t19">${+(t.price / 10000).toFixed(2)}억</b></div>`).join('')}</div>${T.length > 3 ? `<button class="btn s" id="mr">${S.more ? '접기' : '거래 더 보기'}</button>` : ''}
 ${x.list?.length ? `<h3>지금 매물 <small>${x.list.length}개</small></h3><div class="ask">${x.list.map((a) => `<span class="${B != null && a.price <= B ? 'in' : ''}"><b class="j">${+(a.price / 10000).toFixed(2)}억</b>${a.floor ? `${esc(a.floor)}${/층$/.test(a.floor) ? '' : '층'}` : ''}</span>`).join('')}</div>` : ''}
@@ -316,7 +317,7 @@ ${sim?.length ? `<h3>비슷한 가격, 다른 동네</h3><div class="hs">${sim.s
   go() { return bar('출퇴근으로 찾기') + (D.commute ? D.commute.view() : wait('find')); },
   money() {
     const m = S.m, opt = (id, l, o, v) => `<div class="rw"><b>${l}</b>${seg(id, o, v)}</div>`;
-    return brand() + `<div class="hero pb" id="mh"></div><div class="sheet"><div class="grab"></div><div class="t2" id="mt2"></div><div style="padding:14px 4px 0">${MF.map(([k, n]) => `<button class="mr" data-pad="${k}"><b>${n}</b><span class="tag" id="g-${k}" hidden></span><span class="mv j" id="o-${k}"></span>${I('next')}</button>` + (k === 'corp' ? `<div id="yw" ${m.corp ? '' : 'hidden'}>${opt('ys', '갚는 기간', [[5, '5년'], [10, '10년']], m.yrs)}</div>` : '')).join('')}${opt('fs', '생애 첫 집', [[1, '네'], [0, '아니요']], +m.first)}${opt('bs', '주담대 한도', [[0, '6억'], [30000, '3억']], m.bank)}</div><button class="btn" data-fit id="fb">이 예산으로 단지 보기</button></div>`;
+    return brand() + `<div class="hero pb" id="mh"></div><div class="sheet"><div class="grab"></div><div class="t2" id="mt2"></div><div style="padding:14px 4px 0">${MF.map(([k, n]) => `<button class="mr" data-pad="${k}"><b>${n}</b><span class="tag" id="g-${k}" hidden></span><span class="mv j" id="o-${k}"></span>${I('next')}</button>` + (k === 'corp' ? `<div id="yw" ${m.corp ? '' : 'hidden'}>${opt('ys', '갚는 기간', [[5, '5년'], [10, '10년']], m.yrs)}<label class="rw"><b>회사 대출 금리</b><span class="cb"><input id="cpr" inputmode="decimal" autocomplete="off" maxlength="5" value="${corpRate(m).toFixed(2)}" aria-label="회사 대출 금리(%)">%</span></label></div>` : '')).join('')}${opt('fs', '생애 첫 집', [[1, '네'], [0, '아니요']], +m.first)}${opt('bs', '주담대 한도', [[0, '6억'], [30000, '3억']], m.bank)}</div><button class="btn" data-fit id="fb">이 예산으로 단지 보기</button></div>`;
   },
   fit() {
     const B = budget(), G = D.home.groups.find((g) => g.key === S.mine), ok = need(D.X && jobs.starsOk, () => Promise.all([loadComplexes(), starsReady().then(() => { jobs.starsOk = true; })]));
@@ -356,10 +357,12 @@ function draw(keep) {
   $('#icon').href = 'data:image/svg+xml,' + encodeURIComponent(LOGO[mood()]);
   after[S.tab]?.();
   const cp = $('#cmp'), on = S.tab === 'region' && S.cmp?.length; cp.hidden = !on;
+  if (!on) $('#s-region').style.paddingBottom = '';
   if (on) {
     const L = S.cmp.map((k) => line(D.home.groups.find((g) => g.key === k).members)), n = Math.min(...L.filter(Boolean).map((l) => l.length));
     cp.innerHTML = `<div class="key">${S.cmp.map((k, i) => `<span><i style="background:${CMP[i]}"></i>${esc(k)}</span>`).join('')}</div><div class="fig"></div>`;
     if (isFinite(n)) lines($('.fig', cp), L.flatMap((l, i) => (l ? [{ v: l.slice(-n).map((v) => v / l.at(-n) * 100), c: CMP[i] }] : [])), n >= 104 ? '2년 전' : `${n - 1}주 전`);
+    $('#s-region').style.paddingBottom = cp.offsetHeight + 108 + 'px';   // 고정된 그래프(아래 92px)에 마지막 줄이 가리지 않게
   }
 }
 const after = {   // 그린 뒤에 크기를 재야 하는 것(그래프·지도 이름표)
@@ -394,8 +397,8 @@ function bigMap() {
 }
 
 // ---------- 아래에서 올라오는 창 ----------
-const pop = (h) => { $('#dim').innerHTML = `<div class="pop" role="dialog" aria-modal="true">${h}</div>`; $('#dim').hidden = false; };
-const shut = () => { $('#dim').hidden = true; $('#dim').innerHTML = ''; };
+const pop = (h) => { $('#dim').innerHTML = `<div class="pop" role="dialog" aria-modal="true">${h}</div>`; $('#dim').hidden = false; sync(); };
+const shut = () => { $('#dim').hidden = true; $('#dim').innerHTML = ''; sync(); };
 const toast = (t) => { const e = $('#toast'); e.textContent = t; e.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => { e.hidden = true; }, 3200); };
 function pad(k) {   // 숫자판(만원 단위). 처음 누르는 숫자는 있던 값을 지우고 새로 쓴다
   let v = S.m[k] || 0, fresh = true;
@@ -411,7 +414,7 @@ function pad(k) {   // 숫자판(만원 단위). 처음 누르는 숫자는 있�
 }
 function breakdown(t) {
   const m = S.m, a = afford(m), p = a.p, tax = p * taxRate(p);
-  const R = (t === 'mo' ? [['주담대', a.mo, `${ek(a.L)}억 · ${rate()}% · 30년`], ['신용대출', a.mc, `이자만 · ${(rate() + 1).toFixed(2)}%`], ['회사 대출', a.mk, `${m.yrs}년 나눠 갚기 · ${(rate() + 1).toFixed(2)}%`]]
+  const R = (t === 'mo' ? [['주담대', a.mo, `${ek(a.L)}억 · ${rate()}% · 30년`], ['신용대출', a.mc, `이자만 · ${(rate() + 1).toFixed(2)}%`], ['회사 대출', a.mk, `${m.yrs}년 나눠 갚기 · ${corpRate(m).toFixed(2)}%`]]
     : [['취득세', tax, `집값의 ${(taxRate(p) * 100).toFixed(1)}%`], ['지방교육세', tax * .1, '취득세의 10%'], ['생애 첫 집 할인', -firstCut(p, m.first), '최대 200만원'], ['중개비', p * feeRate(p) * 1.1, '상한 요율 · 부가세 포함'], ['등기 등', p * .003, '어림한 값']]).filter((r) => Math.round(r[1]));
   pop(`<h1 class="ph">${t === 'mo' ? '매달 갚을 돈' : '세금·중개비'}</h1>${R.map((r) => `<div class="ln"><span><b>${r[0]}</b><br><span class="sub">${r[2]}</span></span><b class="j t21">${r[1] < 0 ? '−' : ''}${Math.abs(Math.round(r[1])).toLocaleString()}만</b></div>`).join('')}<div class="ln"><b>모두</b><b class="j t27 lk">${Math.round(R.reduce((s, r) => s + r[1], 0)).toLocaleString()}만원</b></div><button class="btn s" data-shut>닫기</button>`);
 }
@@ -434,19 +437,41 @@ async function uploadCsv() {
   m.textContent = `저장 ${d.saved}건 · 이미 있던 줄 ${d.duplicates}건${d.invalid.length ? ` · 형식이 다른 줄 ${d.invalid.map((x) => x.line).join(', ')}` : ''}${u.length ? ` · 못 찾은 단지 ${u.map((x) => x.complex_input).join(', ')}` : ''}`;
   delete jobs.complexes; D.X = null; D.det.clear();
 }
-function find() {   // 단지 찾기: 모은 단지 전체에서
+function find() {   // 단지 찾기: 모은 단지 전체에서. 역 이름이면 그 역 1km 안의 단지도
   pop('<input class="srch" id="q" type="search" enterkeyhint="search" autocomplete="off" placeholder="단지나 동네 이름" aria-label="단지 찾기"><div id="qr"></div><button class="btn s" data-shut>닫기</button>');
-  const q = $('#q'); let t;
+  const q = $('#q'), box = $('#qr'), api = (s) => get('/api/complex-search?v=2&' + s).catch(() => null); let t;
+  const row = (c) => {   // 84㎡에 가까운, 매물 있는 평형부터. 값은 카드·단지 화면과 같은 가장 싼 값, 매물이 없으면 마지막 실거래
+    const a = c.areas.filter((x) => x.asks || x.trades).sort((x, y) => !!y.asks - !!x.asks || Math.abs(x.area - 84) - Math.abs(y.area - 84))[0], ask = a?.asks ? lowest(a.askMin, a.askMedian, a.askBins).min : null, p = ask ?? a?.lastTrade?.price;
+    return `<button class="ln" data-x="${Number(c.zigbang_id)}|${a?.area ?? ''}"><span><b>${esc(shortName(c.name, c.dong))}</b><br><span class="sub">${esc(c.region)} ${esc(c.dong)}${a ? ` · ${a.area}㎡` : ''}</span></span><span class="rt"><b class="j t19">${p ? ek(p) + '억' : ''}</b>${p && ask == null ? '<br><span class="sub">실거래</span>' : ''}</span></button>`;
+  };
+  const more = (el, n, total, load) => {   // 20곳씩 끝까지
+    if (n >= total) return;
+    const b = document.createElement('button'); b.className = 'btn s'; b.textContent = '더 보기'; el.append(b);
+    b.onclick = async () => { b.disabled = true; const r = await load(n); if (!el.isConnected) return; if (!r?.found.length) { b.disabled = false; return toast('지금은 찾을 수 없어요'); } b.insertAdjacentHTML('beforebegin', r.found.map(row).join('')); b.remove(); more(el, n + r.found.length, total, load); };
+  };
+  const near = async (v) => {   // 역 1km 안의 모은 단지를 가까운 순으로
+    const [s] = await Promise.all([kmap.findStation(v), loadComplexes()]); if (!s) return null;
+    const zs = [...D.Z.values()].map((c) => [c.zid, Math.min(...s.at.map((p) => kmap.meters(p, c)))]).filter((x) => x[1] <= 1000).sort((x, y) => x[1] - y[1]).map((x) => x[0]);
+    if (!zs.length) return null;
+    const load = (n) => api('zids=' + zs.slice(n, n + 20).join(',')), r = await load(0); return r && { name: s.name, total: zs.length, load, r };
+  };
   q.oninput = () => { clearTimeout(t); t = setTimeout(async () => {
-    const v = q.value.trim(), box = $('#qr'); if (!v) { box.innerHTML = ''; return; }
-    const r = await get('/api/complex-search?v=2&q=' + encodeURIComponent(v)).catch(() => null); if (q.value.trim() !== v || !$('#qr')) return;
-    if (!r) { box.innerHTML = '<p class="sub pad">지금은 찾을 수 없어요.</p>'; return; }
-    box.innerHTML = r.found.map((c) => {   // 84㎡에 가까운, 매물 있는 평형부터
-      const a = c.areas.filter((x) => x.asks || x.trades).sort((x, y) => !!y.asks - !!x.asks || Math.abs(x.area - 84) - Math.abs(y.area - 84))[0], p = a?.askMedian ?? a?.lastTrade?.price;
-      return `<button class="ln" data-x="${Number(c.zigbang_id)}|${a?.area ?? ''}"><span><b>${esc(shortName(c.name, c.dong))}</b><br><span class="sub">${esc(c.region)} ${esc(c.dong)}${a ? ` · ${a.area}㎡` : ''}</span></span><b class="j t19">${p ? ek(p) + '억' : ''}</b></button>`;
-    }).join('') + (r.pending || []).map((c) => `<div class="ln"><span><b>${esc(c.molit_name || c.dong)}</b><br><span class="sub">${esc(c.dong || '')}</span></span><span class="tag">자료 모으는 중</span></div>`).join('') || '<p class="sub pad">찾는 단지가 없어요.</p>';
+    const v = q.value.trim(), old = () => q.value.trim() !== v || !box.isConnected; if (!v) { box.innerHTML = ''; return; }
+    const by = (n) => api(`from=${n}&q=${encodeURIComponent(v)}`), st = near(v).catch(() => null);
+    const draw = (r, s) => {
+      box.innerHTML = '';
+      const part = (h, x, total, load) => { const el = document.createElement('div'); el.innerHTML = h + x.found.map(row).join(''); box.append(el); more(el, x.found.length, total, load); };
+      if (s) part(`<h3>${esc(s.name)} <small>1km 안 ${s.total}곳</small></h3>`, s.r, s.total, s.load);
+      if (r?.found.length) part(s ? `<h3>이름으로 <small>${r.total}곳</small></h3>` : '', r, r.total, by);
+      box.insertAdjacentHTML('beforeend', (r?.pending || []).map((c) => `<div class="ln"><span><b>${esc(c.molit_name || c.dong)}</b><br><span class="sub">${esc(c.dong || '')}</span></span><span class="tag">자료 모으는 중</span></div>`).join(''));
+      if (!box.innerHTML) box.innerHTML = `<p class="sub pad">${r ? '찾는 단지가 없어요.' : '지금은 찾을 수 없어요.'}</p>`;
+    };
+    // 역은 1.2초까지만 기다리고, 늦게 오면 그때 붙인다
+    const [r, s] = await Promise.all([by(0), Promise.race([st, new Promise((ok) => setTimeout(ok, 1200, 'late'))])]); if (old()) return;
+    draw(r, s === 'late' ? null : s);
+    if (s === 'late') { const x = await st; if (x && !old()) draw(r, x); }
   }, 220); };
-  q.focus();
+  q.focus(); kmap.ready();
 }
 
 // ---------- 누르기 ----------
@@ -460,21 +485,37 @@ async function toggleStar(k) {
   await loadStars().catch(() => {}); jobs.starsOk = true; kmap.refresh();
   if (S.tab === 'star') draw(1);
 }
-let hist = [];
-function go(t, o = {}) {
-  hist.push({ tab: S.tab, g: S.g, x: S.x, prev: S.prev, all: S.all, y: $('#s-' + S.tab).scrollTop }); history.pushState({ n: hist.length }, '');
-  Object.assign(S, o, { tab: t }); shut(); draw();
+// 뒤로 가기: 오늘 탭이 바닥(0)이고, 다른 탭 +1, 안으로 들어간 화면마다 +1, 열린 창·큰 지도 +1. 화면이 바뀐 뒤 기록 수를 여기에 맞춘다
+let hist = [], depth = history.state?.n || 0, moving = false, asked = false;
+const popOpen = () => !$('#dim').hidden, bigOpen = () => !$('#kbig').hidden;
+const want = () => ((hist[0] || S).tab !== 'today') + hist.length + popOpen() + bigOpen();
+function sync() {
+  if (asked) return; asked = true;
+  queueMicrotask(() => {
+    asked = false; if (moving) return;
+    const n = want(); if (n < depth) { moving = true; return history.go(n - depth); }
+    while (depth < n) history.pushState({ n: ++depth }, '');
+  });
 }
-function tab(t) { hist = []; Object.assign(S, { tab: t, cmp: null }); shut(); draw(); }
-window.addEventListener('popstate', () => {
-  if (kmap.closeBig() || !$('#dim').hidden) { shut(); history.pushState({ n: hist.length }, ''); return; }
-  const h = hist.pop(); if (!h) { if (S.tab !== 'today') tab('today'); return; }
+function go(t, o = {}) {
+  hist.push({ tab: S.tab, g: S.g, x: S.x, prev: S.prev, all: S.all, y: $('#s-' + S.tab).scrollTop });
+  Object.assign(S, o, { tab: t }); shut(); draw(); sync();
+}
+function tab(t) { hist = []; Object.assign(S, { tab: t, cmp: null }); shut(); draw(); sync(); }
+function stepBack() {   // 한 칸 뒤로: 열린 창 → 앞 화면 → 오늘 탭
+  if (bigOpen()) return kmap.closeBig(); if (popOpen()) return shut();
+  const h = hist.pop(); if (!h) return tab('today');
   const y = h.y; Object.assign(S, h); draw(); $('#s-' + S.tab).scrollTop = y || 0;
+}
+window.addEventListener('popstate', (e) => {
+  const n = e.state?.n || 0, ours = moving; depth = n; moving = false;
+  if (!ours) while (want() > depth) stepBack();
+  sync();
 });
 const openX = (k) => go('home', { x: k, dot: null, more: false, prev: S.tab === 'home' ? S.prev : ['star', 'fit', 'go'].includes(S.tab) ? S.tab : 'region' });
 const setMoney = (o) => { Object.assign(S.m, o); saveMoney(); draw(1); };
 const PICK = {   // 고르는 단추 묶음: id → 누른 값으로 할 일
-  pk: (k) => { S.pick = k; draw(1); }, vw: (k) => { Object.assign(S, { view: k, cmp: null }); draw(1); }, mt: (k) => { S.met = k; draw(1); }, sm: (k) => { S.smap = !!k; draw(1); if (k) $('#s-star').scrollTo({ top: $('.sheet h1').getBoundingClientRect().top + $('#s-star').scrollTop - 84, behavior: 'smooth' }); },
+  pk: (k) => { if (k === S.mine && k === S.pick) return pickMine(); S.pick = k; draw(1); }, vw: (k) => { Object.assign(S, { view: k, cmp: null }); draw(1); }, mt: (k) => { S.met = k; draw(1); }, sm: (k) => { S.smap = !!k; draw(1); if (k) $('#s-star').scrollTo({ top: $('.sheet h1').getBoundingClientRect().top + $('#s-star').scrollTop - 84, behavior: 'smooth' }); },
   as: (k) => { Object.assign(S, { x: k, dot: null, more: false }); draw(1); }, yr: (k) => { Object.assign(S, { yr: +k, dot: null }); draw(1); }, ft: (k) => { Object.assign(S, { fit: k, fitN: 20 }); draw(1); },
   fs: (k) => setMoney({ first: k === '1' }), ys: (k) => setMoney({ yrs: +k }), bs: (k) => setMoney({ bank: +k }),
 };
@@ -486,25 +527,31 @@ document.addEventListener('click', (e) => {
   if (q('[data-back]')) return hist.length ? history.back() : tab('today');
   if (q('[data-retry]')) return draw(1);
   if (b = q('[data-x]')) return openX(b.dataset.x);
-  if (b = q('[data-g]')) { const k = b.dataset.g; if (S.tab === 'region' && S.cmp) { const i = S.cmp.indexOf(k); i >= 0 ? S.cmp.splice(i, 1) : S.cmp.length < 4 && S.cmp.push(k); return draw(1); } return go('group', { g: k, all: false }); }
+  if (b = q('[data-g]')) { const k = b.dataset.g; if (S.tab === 'region' && S.cmp) { const i = S.cmp.indexOf(k); i >= 0 ? S.cmp.splice(i, 1) : S.cmp.length < 4 && S.cmp.push(k); return draw(1); } return go('group', { g: k, all: 0 }); }
   if (q('[data-info]')) return info(); if (q('[data-find]')) return find(); if (q('[data-mine]')) return pickMine();
   if (b = q('[data-pickmine]')) { const k = b.dataset.pickmine; store.set('mine-v1', k); return loadSig(D.home.groups.find((g) => g.key === k).members).then(() => { S.mine = S.pick = k; shut(); draw(); }, () => toast('지금은 바꿀 수 없어요')); }
   if (q('[data-big]')) return bigMap();
   if (q('[data-go]')) { go('go'); if (!D.commute) import('./commute.js' + VER).then((m) => { D.commute = m.start(ctx); if (S.tab === 'go') draw(1); }); return; }
-  if (q('#cb')) { S.cmp = S.cmp ? null : []; return draw(1); } if (q('#mr')) { S.more = !S.more; return draw(1); } if (q('#ga')) { S.all = true; return draw(1); } if (q('#fm')) { S.fitN += 20; return draw(1); }
+  if (q('#cb')) { S.cmp = S.cmp ? null : []; return draw(1); } if (q('#mr')) { S.more = !S.more; return draw(1); } if (q('#ga')) { S.all += 40; return draw(1); } if (q('#fm')) { S.fitN += 20; return draw(1); }
   if (q('[data-fit]')) return go('fit', { fitN: 20 }); if (b = q('[data-pad]')) return pad(b.dataset.pad); if (b = q('[data-det]')) return breakdown(b.dataset.det);
   if (q('[data-install]')) { installEvt.prompt(); installEvt = null; return shut(); } if (q('#csvGo')) return uploadCsv();
   if ((b = q('.seg button, .tabs button, .ars button')) && PICK[b.parentNode.id]) PICK[b.parentNode.id](b.dataset.k);
 });
+document.addEventListener('input', (e) => {   // 회사 대출 금리: 비우면 처음 값(주담대 +1%p)으로
+  if (e.target.id !== 'cpr') return; const s = e.target.value.trim().replace(',', '.'), v = s === '' ? null : +s;
+  if (v != null && !(/^\d*\.?\d*$/.test(s) && v >= 0 && v <= 30)) return;
+  S.m.corpRate = v; saveMoney(); drawMoney();
+});
+document.addEventListener('focusout', (e) => { if (e.target.id === 'cpr') e.target.value = corpRate(S.m).toFixed(2); });
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { shut(); kmap.closeBig(); } if (e.key === 'Enter' && e.target.matches?.('[data-big]')) bigMap(); });
 
 // 지도·출퇴근 조각이 쓰는 것
-const ctx = { $, esc, ek, dot, gu, get, post, pop, shut, toast, store, seg, I, PUB, D, S, shortName, budget, hasMoney, openX, toggleStar, loadComplexes, groupOf, minOf: (z, a) => D.X?.get(`${z}|${a.area}`)?.min ?? a.askMin, draw: () => draw(1), face };
+const ctx = { sync, $, esc, ek, dot, gu, get, post, pop, shut, toast, store, seg, I, PUB, D, S, shortName, budget, hasMoney, openX, toggleStar, loadComplexes, groupOf, minOf: (z, a) => D.X?.get(`${z}|${a.area}`)?.min ?? a.askMin, draw: () => draw(1), face };
 kmap.start(ctx);
 
 // ---------- 시작 ----------
 try {
-  await loadFirst(); draw();
+  await loadFirst(); draw(); sync();   // 새로고침이면 남아 있던 기록을 바닥으로
   if (!store.get('guideSeen', 0)) info(true);
   setTimeout(() => { starsReady().then(() => { jobs.starsOk = true; if (S.tab !== 'star' && D.chg.size && localStorage.getItem('chgSeen') !== D.chgRun) $('#nav [data-t=star]')?.insertAdjacentHTML('beforeend', '<i class="nd"></i>'); }).catch(() => {}); loadComplexes().catch(() => {}); }, 600);   // 첫 화면 다음에 미리 받아 둔다
 } catch (e) {

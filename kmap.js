@@ -32,6 +32,17 @@ const stText = (s) => `${s.place_name.split(' ')[0]} 걸어서 약 ${Math.max(1,
 const stPin = (map, s) => new kakao.maps.CustomOverlay({ map, position: LL(s.y, s.x), content: pinEl(C.esc(s.place_name.split(' ')[0]), 'st'), yAnchor: 1.3, zIndex: 2 });
 const links = (n, la, lo) => { const q = `${encodeURIComponent(n)},${la},${lo}`; return `<a class="chip" href="https://map.kakao.com/link/map/${q}" target="_blank" rel="noopener">카카오맵</a><a class="chip" href="https://map.kakao.com/link/to/${q}" target="_blank" rel="noopener">길찾기</a>`; };
 
+// 단지 찾기의 역 이름: '미금'·'미금역' → 그 이름의 역 자리들(노선마다 하나). 지도를 못 받으면 없음(null)
+export const ready = () => load().catch(() => {});
+export const meters = (p, c) => Math.hypot((p.lat - c.lat) * 111000, (p.lng - c.lng) * 88800);
+const stName = (s) => s.split(' ')[0].replace(/\(.*?\)/g, '').replace(/역$/, '');
+export async function findStation(q) {
+  q = stName(q.replace(/\s/g, '')); if (!q) return null;
+  try { await load(); } catch { return null; }
+  const [r] = await search('keywordSearch', q + '역', { category_group_code: 'SW8', size: 15 }), hit = r.filter((p) => stName(p.place_name) === q);
+  return hit.length ? { name: q + '역', at: hit.map((p) => ({ lat: +p.y, lng: +p.x })) } : null;
+}
+
 // ---------- 작은 지도: 같은 단지면 그려 둔 것을 다시 붙인다(별·기간을 눌러도 깜빡이지 않게) ----------
 let mini0 = { z: null, el: null, st: null };
 export async function mini(host, x) {
@@ -47,10 +58,10 @@ export async function mini(host, x) {
 
 // ---------- 큰 지도 ----------
 const bigEl = () => document.getElementById('kbig');
-export function closeBig() { const e = bigEl(); if (e.hidden) return false; e.hidden = true; e.innerHTML = ''; return true; }
+export function closeBig() { const e = bigEl(); if (e.hidden) return false; e.hidden = true; e.innerHTML = ''; C.sync(); return true; }
 export async function big(items) {
   const e = bigEl(), keep = items.filter((x) => x.lat); if (!keep.length) return;
-  e.hidden = false; e.innerHTML = `<div class="kin"></div><button class="ib kx" aria-label="닫기">${C.I('x')}</button><div class="kcard" hidden></div>`;
+  e.hidden = false; C.sync(); e.innerHTML = `<div class="kin"></div><button class="ib kx" aria-label="닫기">${C.I('x')}</button><div class="kcard" hidden></div>`;
   C.$('.kx', e).onclick = closeBig;
   try { await load(); } catch { closeBig(); return C.toast('지금은 지도를 열 수 없어요'); }
   await new Promise(requestAnimationFrame); if (e.hidden) return;
