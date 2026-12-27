@@ -113,7 +113,7 @@
     if (p === '/api/manual-unmatched') return J([]);
     // 관심 탭 지도: 수집 중인 단지의 평형별 가장 싼 호가·실거래·★(이 기기). 공개판은 자료 없는 아파트 ★(회색 핀)은 없음
     if (p === '/api/map-complexes') return J({ canRequest: false, requests: [], complexes: S.complexes.filter((c) => c.lat).map((c) => { const zid = Number(c.zigbang_id);
-      return { zid, name: c.name, region: c.region, dong: c.dong, lat: c.lat, lng: c.lng, households: c.households, askTotal: c.askTotal, areas: c.areas.map((a) => { const x = pair(zid, a.area) || {};
+      return { zid, name: c.name, region: c.region, dong: c.dong, lat: c.lat, lng: c.lng, households: c.households, built: c.built, askTotal: c.askTotal, areas: c.areas.map((a) => { const x = pair(zid, a.area) || {};
         return { area: a.area, askCount: x.askCount || 0, askMin: x.askMin ?? null, tradeMedian: x.tradeMedian ?? null, lastTrade: x.lastTrade || null, watchId: starOf(zid, a.area) }; }) }; }) });
     if (p === '/api/watch-requests') return J([]);
     if (p === '/api/compare') return J((q.get('r') || '').split(',').filter(Boolean).slice(0, 4).map((l) => S.compare[l]).filter(Boolean));

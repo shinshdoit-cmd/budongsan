@@ -1,4 +1,4 @@
-// 카카오 지도 세 가지: 단지 화면의 작은 지도(mini), 비슷한 가격 단지까지 보는 큰 지도(big), 관심 탭 지도(watch)
+// 카카오 지도 네 가지: 단지 화면의 작은 지도(mini), 비슷한 가격 단지까지 보는 큰 지도(big), 예산 안 단지 지도(fit), 관심 탭 지도(watch)
 // 관심 탭 지도의 핀 값: 84㎡에 가까운 평형의 가장 싼 호가(없으면 실거래, '실'). 파란 핀 = 예산 안, 노란 테두리 = ★
 // 맥미니 앱만: 확대하면 자료 없는 아파트(카카오 장소)도 회색 핀 → ★하면 다음 새벽부터 호가를 모은다
 let C, sdk = null;   // C: app.js가 넘겨준 도구
@@ -76,6 +76,39 @@ export async function big(items) {
   clusters(map, 7).addMarkers(ovs.filter((o, i) => !keep[i].base).map((o) => o.ov));
   if (keep.length > 1) map.setBounds(b, 70, 40, 160, 40);
   pick(0, false);
+}
+
+// ---------- 예산 안 단지 지도: 움직이면 보이는 단지를, 핀을 누르면 그 단지를 알려 준다 ----------
+export const walk = (lat, lng) => station(lat, lng).then((s) => (s ? stText(s) : ''));
+const F = { el: null, map: null, cl: null, pins: new Map(), sel: null, sig: '', tell: null };
+export async function fit(host, items, tell) {
+  await load(); if (!host.isConnected) return;
+  F.tell = tell; const first = !F.map;
+  if (first) { F.el = document.createElement('div'); F.el.className = 'kin'; }
+  host.replaceChildren(F.el);
+  if (first) {
+    F.map = new kakao.maps.Map(F.el, { center: LL(37.47, 127.06), level: 8 }); F.cl = clusters(F.map, 5);
+    const near = items.filter((x) => x.mine), b = new kakao.maps.LatLngBounds(); (near.length ? near : items).forEach((x) => b.extend(LL(x.lat, x.lng)));
+    if (items.length) F.map.setBounds(b, 30, 30, 30, 30);
+    kakao.maps.event.addListener(F.map, 'idle', fitTell);
+    kakao.maps.event.addListener(F.map, 'click', () => fitPick(null));
+  } else F.map.relayout();
+  const sig = items.map((x) => x.k + x.min).join();
+  if (sig !== F.sig) {
+    F.sig = sig; F.cl.clear(); F.pins.clear();
+    for (const x of items) { const el = pinEl(`${C.ek(x.min)}억`, 'inb'); onTap(el, () => fitPick(x.k)); F.pins.set(x.k, { x, el, ov: new kakao.maps.CustomOverlay({ position: LL(x.lat, x.lng), content: el, yAnchor: 1.3, zIndex: 1 }) }); }
+    if (!F.pins.has(F.sel)) F.sel = null; else F.pins.get(F.sel).el.classList.add('on');
+    F.cl.addMarkers([...F.pins.values()].map((p) => p.ov));
+  }
+  fitTell();
+}
+function fitTell() {
+  if (!F.el.isConnected) return; const b = F.map.getBounds();
+  F.tell(new Set([...F.pins.values()].filter((p) => b.contain(LL(p.x.lat, p.x.lng))).map((p) => p.x.k)), F.sel);
+}
+function fitPick(k) {
+  const mark = (on) => { const p = F.pins.get(F.sel); if (p) { p.el.classList.toggle('on', on); p.ov.setZIndex(on ? 10 : 1); } };
+  mark(false); F.sel = k === F.sel ? null : k; mark(true); fitTell();
 }
 
 // ---------- 관심 탭 지도 ----------
