@@ -297,7 +297,7 @@ ${L ? `<h3>${L.length >= 104 ? '2년' : `${L.length - 1}주`} 흐름 <small>점�
     const ks = [...D.W.keys()].sort((a, b) => D.chg.has(b) - D.chg.has(a)), nc = ks.filter((k) => D.chg.has(k)).length, yday = D.chgAt && D.chgRun >= kst(Date.now() - 864e5) && Date.parse(D.chgRun) - Date.parse(D.chgAt) <= 864e5;
     return brand() + `<div class="hero pb"><div class="hr mid"><div>${nc ? `<p class="k">${yday ? '어제' : md(D.chgAt || D.chgRun)} 이후</p>` : ''}<h1 class="t33">${!ready ? '불러오는<br>중이에요' : !ks.length ? '별을 눌러<br>단지를 모아요' : nc ? `${nc}곳이<br>바뀌었어요` : '지난번과<br>똑같아요'}</h1></div><div class="hop">${face(!ks.length ? 'find' : nc ? 'star' : 'base', 126)}</div></div></div>
 <div class="sheet"><div class="grab"></div><div class="hr mid"><h1 class="t23">관심 단지 <span class="lk">${ks.length}</span></h1>${seg('sm', [['', '목록'], ['1', '지도']], S.smap ? '1' : '')}</div>
-${S.smap ? '<div id="wm"></div>' : ''}<div class="list" style="margin-top:14px">${ks.map(card).join('') || (ready ? '<p class="sub pad">아직 모은 단지가 없어요.</p>' : '')}</div><div id="rq"></div>
+${S.smap ? '<div id="wm"></div>' : `<button class="add" data-find>${I('find')}역이나 단지 이름으로 추가</button>`}<div class="list" style="margin-top:14px">${ks.map(card).join('') || (ready ? '<p class="sub pad">아직 모은 단지가 없어요.</p>' : '')}</div><div id="rq"></div>
 <h3>더 찾아보기</h3><div class="list">${PUB ? '' : `<button class="row go" data-go><span class="no">${I('train')}</span><span class="n">출퇴근으로 찾기</span>${I('next')}</button>`}${ready && more ? recommend(3).map(card).join('') : wait()}</div></div>`;
   },
   home() {
@@ -438,11 +438,12 @@ async function uploadCsv() {
   delete jobs.complexes; D.X = null; D.det.clear();
 }
 function find() {   // 단지 찾기: 모은 단지 전체에서. 역 이름이면 그 역 1km 안의 단지도
-  pop('<input class="srch" id="q" type="search" enterkeyhint="search" autocomplete="off" placeholder="단지나 동네 이름" aria-label="단지 찾기"><div id="qr"></div><button class="btn s" data-shut>닫기</button>');
+  pop('<input class="srch" id="q" type="search" enterkeyhint="search" autocomplete="off" placeholder="역이나 단지 이름" aria-label="단지 찾기"><div id="qr"></div><button class="btn s" data-shut>닫기</button>');
   const q = $('#q'), box = $('#qr'), api = (s) => get('/api/complex-search?v=2&' + s).catch(() => null); let t;
   const row = (c) => {   // 84㎡에 가까운, 매물 있는 평형부터. 값은 카드·단지 화면과 같은 가장 싼 값, 매물이 없으면 마지막 실거래
     const a = c.areas.filter((x) => x.asks || x.trades).sort((x, y) => !!y.asks - !!x.asks || Math.abs(x.area - 84) - Math.abs(y.area - 84))[0], ask = a?.asks ? lowest(a.askMin, a.askMedian, a.askBins).min : null, p = ask ?? a?.lastTrade?.price;
-    return `<button class="ln" data-x="${Number(c.zigbang_id)}|${a?.area ?? ''}"><span><b>${esc(shortName(c.name, c.dong))}</b><br><span class="sub">${esc(c.region)} ${esc(c.dong)}${a ? ` · ${a.area}㎡` : ''}</span></span><span class="rt"><b class="j t19">${p ? ek(p) + '억' : ''}</b>${p && ask == null ? '<br><span class="sub">실거래</span>' : ''}</span></button>`;
+    const k = `${Number(c.zigbang_id)}|${a?.area ?? ''}`;
+    return `<div class="ln fr"><button data-x="${k}"><span><b>${esc(shortName(c.name, c.dong))}</b><br><span class="sub">${esc(c.region)} ${esc(c.dong)}${a ? ` · ${a.area}㎡` : ''}</span></span><span class="rt"><b class="j t19">${p ? ek(p) + '억' : ''}</b>${p && ask == null ? '<br><span class="sub">실거래</span>' : ''}</span></button>${a ? star(k) : ''}</div>`;
   };
   const more = (el, n, total, load) => {   // 20곳씩 끝까지
     if (n >= total) return;
@@ -467,7 +468,7 @@ function find() {   // 단지 찾기: 모은 단지 전체에서. 역 이름이�
       if (!box.innerHTML) box.innerHTML = `<p class="sub pad">${r ? '찾는 단지가 없어요.' : '지금은 찾을 수 없어요.'}</p>`;
     };
     // 역은 1.2초까지만 기다리고, 늦게 오면 그때 붙인다
-    const [r, s] = await Promise.all([by(0), Promise.race([st, new Promise((ok) => setTimeout(ok, 1200, 'late'))])]); if (old()) return;
+    const [r, s] = await Promise.all([by(0), Promise.race([st, new Promise((ok) => setTimeout(ok, 1200, 'late'))]), starsReady().catch(() => {})]); if (old()) return;
     draw(r, s === 'late' ? null : s);
     if (s === 'late') { const x = await st; if (x && !old()) draw(r, x); }
   }, 220); };
