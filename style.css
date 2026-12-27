@@ -26,7 +26,7 @@ svg.i{fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke
 .grab{width:42px;height:5px;border-radius:3px;background:var(--soft2);margin:0 auto 14px}
 h3{font-size:20px;margin:26px 0 12px;display:flex;align-items:baseline;justify-content:space-between;gap:8px}h3 small{font:500 13px "Gothic A1",sans-serif;color:var(--sub);letter-spacing:0}
 .t3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.t2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
-.tile{background:var(--soft);border-radius:20px;padding:13px 12px 12px;font-size:13px;color:var(--sub);line-height:1.35}.tile b{display:block;font:400 25px/1.15 Jua,sans-serif;color:var(--ink);margin:3px 0 2px;white-space:nowrap}.tile b.up{color:var(--up)}.tile b.down{color:var(--down)}
+.tile{background:var(--soft);border-radius:20px;padding:13px 12px 12px;font-size:13px;color:var(--sub);line-height:1.35}.tile b{display:block;font:400 25px/1.15 Jua,sans-serif;color:var(--ink);margin:3px 0 2px;white-space:nowrap}.tile b.up{color:var(--up)}.tile b.down{color:var(--down)}.tile small{display:block;font-size:12px;margin-top:3px}
 .box{background:var(--soft);border-radius:24px;padding:16px}
 .btn{display:flex;align-items:center;justify-content:center;height:54px;border-radius:27px;background:var(--b);color:var(--on);font:400 18px Jua,sans-serif;width:100%;margin-top:14px}.btn.s{background:var(--tint);color:var(--link)}
 /* 지도 */
@@ -95,7 +95,7 @@ a{color:inherit}.lk{color:var(--link)}.ink{color:var(--ink)}.rt{text-align:right
 .kas{display:grid;gap:2px;max-height:176px;overflow-y:auto;margin-top:6px}.ka{display:flex;align-items:center;justify-content:space-between}.ka>button:first-child{flex:1;display:grid;grid-template-columns:62px 76px 1fr;align-items:baseline;min-height:44px;padding-top:10px}.ka .j{font-size:20px}
 .kl{display:flex;gap:8px;margin-top:10px}.kl .chip{display:grid;place-items:center;text-decoration:none;flex:1;padding:0}
 #kbig{position:absolute;inset:0;z-index:50;background:var(--sea)}#kbig .kcard{bottom:calc(18px + env(safe-area-inset-bottom))}.kx{position:absolute;right:14px;top:calc(14px + env(safe-area-inset-top));z-index:4;background:var(--card);box-shadow:0 2px 8px rgba(0,0,0,.25)}
-@media(max-width:374px){.big{font-size:64px}.hero h1{font-size:28px}}
+@media(max-width:374px){.t3 .tile b{font-size:21px}.big{font-size:64px}.hero h1{font-size:28px}}
 .chg{float:right;height:40px;margin:-10px 0 -14px 8px;padding:0 14px;border-radius:20px;background:var(--tr);color:var(--on);font-weight:700;font-size:14px;white-space:nowrap}
 .add{display:flex;align-items:center;gap:10px;width:100%;height:48px;margin-top:14px;padding:0 18px;border-radius:24px;background:var(--soft);color:var(--sub);font-size:16px;font-weight:500}.add svg{width:20px;height:20px;flex:none}.ln.fr{padding:0;gap:4px}.ln.fr>[data-x]{flex:1;min-width:0;display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 0;text-align:left}.ln.fr .star{margin:0 -8px 0 0;flex:none}
 .in{background:var(--soft);border-radius:20px;padding:4px 14px;margin:2px 0 10px}.in .rw:last-child{border:0}.in .seg,.in .cb input{background:var(--card)}

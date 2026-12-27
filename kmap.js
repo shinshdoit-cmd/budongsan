@@ -150,7 +150,7 @@ function home() {   // 시작 위치: ★가 가장 많이 모인 곳, 없으면
 }
 function price(c) {
   const near = (a) => a.sort((p, q) => Math.abs(p.area - 84) - Math.abs(q.area - 84))[0], a = near(c.areas.filter((x) => x.askMin != null)); if (a) return `${C.ek(C.minOf(c.zid, a))}억`;
-  const t = near(c.areas.filter((x) => x.tradeMedian != null || x.lastTrade)); return t ? `${C.ek(t.tradeMedian ?? t.lastTrade.price)}억<i>실</i>` : C.esc(c.name.slice(0, 6));
+  const t = near(c.areas.filter((x) => x.tradeMedian != null || x.lastTrade)); return t ? `${C.ek(t.lastTrade?.price ?? t.tradeMedian)}억<i>실</i>` : C.esc(c.name.slice(0, 6));
 }
 function pins() {
   W.cl?.clear(); W.ovs.forEach((o) => o.setMap(null)); W.ovs = [];

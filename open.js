@@ -18,11 +18,13 @@
   const PAIR_API = /^\/api\/(watch|weekly-summary|changes|gap|map-complexes|complex-search|similar)/;
   const chunk = (zid) => (chunks[zid] ||= realFetch(`c/${zid}.json`, { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : null)).catch(() => null));
 
-  // 평형은 84.5~85.0 → 84, 59.5~60.0 → 59로 묶여 온다(src/area.js). 예전 별의 85·60은 묶인 84·59로 잇고,
-  // 그 단지에 묶인 면적(m)이 없고 85.0을 넘는 평형만 있거나 새로 누른 별(x)이면 그대로 둔다
-  const has = (zid, area) => (cBy[zid]?.areas || []).find((a) => a.area === area);
-  const viewArea = (zid, a) => ((a === 60 || a === 85) && !has(zid, a) ? a - 1 : a);
-  const eff = (s) => ((s.area !== 60 && s.area !== 85) || (has(s.zid, s.area) && (s.x || !has(s.zid, s.area - 1)?.m)) ? s.area : s.area - 1);
+  // 평형 이름은 전용면적의 소수점 아래를 버린 값(src/area.js). 예전 이름(반올림)으로 저장된 별은 그 이름의 집이 가장 많은 평형으로 잇는다
+  // o: 그 평형의 집들이 예전에 불리던 이름과 수(지금 이름과 같기만 하면 생략). 새로 누른 별(x)은 지금 이름 그대로
+  const has = (zid, area) => (cBy[zid]?.areas || []).some((a) => a.area === area);
+  const named = (a, t) => (a.o ? a.o[t] || 0 : a.area === t ? a.asks + a.trades : 0);
+  const resolve = (zid, t) => (cBy[zid]?.areas || []).filter((a) => named(a, t)).sort((p, q) => named(q, t) - named(p, t) || Math.abs(p.area - t) - Math.abs(q.area - t))[0]?.area ?? (cBy[zid]?.areas || []).map((a) => a.area).filter((k) => Math.abs(k - t) <= 1).sort((p, q) => Math.abs(p - t) - Math.abs(q - t))[0] ?? t;
+  const viewArea = (zid, a) => (has(zid, a) ? a : resolve(zid, a));
+  const eff = (s) => (s.x ? s.area : resolve(s.zid, s.area));
   // ★ 목록: [{ zid, area }]. 번호 = 단지번호×1000 + 평형(같은 단지·평형은 하나)
   const stars = () => { const by = new Map(); for (const s of rawStars()) if (cBy[s.zid]) { const area = eff(s); by.set(`${s.zid}|${area}`, { zid: s.zid, area }); } return [...by.values()]; };
   const saveStars = (a) => localStorage.setItem(STAR, JSON.stringify(a));
@@ -40,7 +42,7 @@
 
   function row(s) {
     const c = cBy[s.zid], p = pair(s.zid, s.area) || {};
-    return { id: sid(s.zid, s.area), name: c.name, station: '', region: c.region, dong: c.dong, area: s.area, zid: s.zid, lat: c.lat, lng: c.lng, households: c.households, built: c.built, askTotal: c.askTotal,
+    return { id: sid(s.zid, s.area), name: c.name, station: '', region: c.region, dong: c.dong, area: s.area, py: p.py ?? null, zid: s.zid, lat: c.lat, lng: c.lng, households: c.households, built: c.built, askTotal: c.askTotal,
       askCount: p.askCount || 0, askMedian: p.askMedian ?? null, askMin: p.askMin ?? null, askMax: null, askBins: p.askBins || null,
       tradeCount: p.tradeCount || 0, tradeMedian: p.tradeMedian ?? null, lastTrade: p.lastTrade || null, gap: p.gap ?? null,
       prevDate: p.prevDate || null, prevAskMedian: p.prevAskMedian ?? null, askChange: p.askChange ?? null };
@@ -76,7 +78,7 @@
       areas, watchedAreas: areas.filter((a) => a.watchId).map((a) => a.area), budget: null, askingRun: p.askRun || S.askingRun, tradeWindow: S.tradeWindow,
       trades: (ch?.trades || []).filter((t) => t.area === area).map(({ area: _, ...t }) => t),
       asks: null, askCount: p.askCount || 0, askBins: p.askBins || null, askMin: p.askMin ?? null, askMedian: p.askMedian ?? null, askMax: null,
-      tradeMedian: p.tradeMedian ?? null, tradeCount: p.tradeCount || 0, gap: p.gap ?? null, inBudget: null, nearby: [], disclaimer: S.disclaimer });
+      tradeMedian: p.tradeMedian ?? null, tradeCount: p.tradeCount || 0, lastTrade: p.lastTrade || null, m2: p.m2 ?? null, gap: p.gap ?? null, inBudget: null, nearby: [], disclaimer: S.disclaimer });
   }
 
   async function answer(url, opt) {
@@ -93,7 +95,7 @@
       let b = {}; try { b = JSON.parse(opt.body || '{}'); } catch {}
       const zid = Number(b.zigbang_id); if (!cBy[zid]) return J({ error: '수집 대상 단지가 아니에요' }, 400);
       const area = viewArea(zid, Math.round(Number(b.area)) || pick84(zid));
-      if (!stars().some((s) => s.zid === zid && s.area === area)) saveStars([...rawStars(), { zid, area, ...((area === 60 || area === 85) && { x: 1 }) }]);
+      if (!stars().some((s) => s.zid === zid && s.area === area)) saveStars([...rawStars(), { zid, area, x: 1 }]);
       return J({ ok: true, id: sid(zid, area) });
     }
     let m = p.match(/^\/api\/watch\/(\d+)$/);
@@ -114,7 +116,7 @@
     // 관심 탭 지도: 수집 중인 단지의 평형별 가장 싼 호가·실거래·★(이 기기). 공개판은 자료 없는 아파트 ★(회색 핀)은 없음
     if (p === '/api/map-complexes') return J({ canRequest: false, requests: [], complexes: S.complexes.filter((c) => c.lat).map((c) => { const zid = Number(c.zigbang_id);
       return { zid, name: c.name, region: c.region, dong: c.dong, lat: c.lat, lng: c.lng, households: c.households, built: c.built, askTotal: c.askTotal, areas: c.areas.map((a) => { const x = pair(zid, a.area) || {};
-        return { area: a.area, askCount: x.askCount || 0, askMin: x.askMin ?? null, tradeMedian: x.tradeMedian ?? null, lastTrade: x.lastTrade || null, watchId: starOf(zid, a.area) }; }) }; }) });
+        return { area: a.area, py: a.py ?? null, askCount: x.askCount || 0, askMin: x.askMin ?? null, tradeMedian: x.tradeMedian ?? null, lastTrade: x.lastTrade || null, watchId: starOf(zid, a.area) }; }) }; }) });
     if (p === '/api/watch-requests') return J([]);
     if (p === '/api/compare') return J((q.get('r') || '').split(',').filter(Boolean).slice(0, 4).map((l) => S.compare[l]).filter(Boolean));
     if (p === '/api/complex-search') {
