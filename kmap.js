@@ -83,7 +83,7 @@ const W = { box: null, map: null, data: null, ovs: [], cl: null, gray: [], view:
 const norm = (s) => String(s || '').replace(/\s|아파트|APT|[()\[\]·,.-]|단지|마을|주공|타운/gi, '').toLowerCase();
 const nums = (s) => (String(s || '').match(/\d+/g) || []).map(Number).join(',');
 const starred = (c) => c.areas.some((a) => a.watchId);
-const inB = (c) => { const B = C.budget(); return B != null && c.areas.some((a) => a.askMin != null && C.minOf(c.zid, a) <= B); };
+const inB = (c) => c.areas.some((a) => { const B = a.askMin == null ? null : C.budgetOf(c.zid, a); return B != null && C.minOf(c.zid, a) <= B; });
 const w$ = (s) => C.$(s, W.box);
 const search = (f, q, o) => new Promise((ok) => new kakao.maps.services.Places()[f](q, (r, st, pg) => ok([st === kakao.maps.services.Status.OK ? r : [], pg]), o));
 
