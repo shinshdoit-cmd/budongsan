@@ -401,7 +401,8 @@ function draw(keep) {
   after[S.tab]?.();
   const cp = $('#cmp'), on = S.tab === 'region' && S.cmp?.length, wc = S.tab === 'star' && !S.smap && S.wc?.length > 1; cp.hidden = !on && !wc;
   for (const [t, v] of [['region', on], ['star', wc]]) if (!v) $('#s-' + t).style.paddingBottom = '';
-  if (wc) { cp.innerHTML = table(S.wc.map((k) => D.W.get(k))); $('#s-star').style.paddingBottom = cp.offsetHeight + 108 + 'px'; }
+  cp.classList.toggle('go', !!wc);
+  if (wc) { cp.innerHTML = `<button class="btn" data-cw>${S.wc.length}곳 비교하기</button>`; $('#s-star').style.paddingBottom = cp.offsetHeight + 108 + 'px'; }
   if (on) {
     const L = S.cmp.map((k) => line(D.home.groups.find((g) => g.key === k).members)), n = Math.min(...L.filter(Boolean).map((l) => l.length));
     cp.innerHTML = `<div class="key">${S.cmp.map((k, i) => `<span><i style="background:${CMP[i]}"></i>${esc(k)}</span>`).join('')}</div><div class="fig"></div>`;
@@ -590,7 +591,8 @@ document.addEventListener('click', (e) => {
   if (b = q('[data-pickmine]')) { const k = b.dataset.pickmine; store.set('mine-v1', k); return loadSig(D.home.groups.find((g) => g.key === k).members).then(() => { S.mine = S.pick = k; shut(); draw(); }, () => toast('지금은 바꿀 수 없어요')); }
   if (q('[data-big]')) return bigMap();
   if (q('[data-go]')) { go('go'); if (!D.commute) import('./commute.js' + VER).then((m) => { D.commute = m.start(ctx); if (S.tab === 'go') draw(1); }); return; }
-  if (q('#wb')) { S.wc = S.wc ? null : []; draw(1); return sync(); } if (b = q('[data-w]')) { const k = b.dataset.w, i = S.wc.indexOf(k); i >= 0 ? S.wc.splice(i, 1) : S.wc.length < 4 && S.wc.push(k); return draw(1); }
+  if (q('#wb')) { S.wc = S.wc ? null : []; draw(1); return sync(); } if (q('[data-cw]')) return pop(table(S.wc.map((k) => D.W.get(k))) + '<button class="btn s" data-shut>닫기</button>');
+  if (b = q('[data-w]')) { const k = b.dataset.w, i = S.wc.indexOf(k); i >= 0 ? S.wc.splice(i, 1) : S.wc.length < 4 && S.wc.push(k); return draw(1); }
   if (q('#cb')) { S.cmp = S.cmp ? null : []; return draw(1); } if (q('#mr')) { S.more = !S.more; return draw(1); } if (q('#ga')) { S.all += 40; return draw(1); } if (q('#fm')) { S.fitN += 20; return fitList(); }
   if (q('[data-fit]')) return go('fit', { fitN: 10 }); if (b = q('[data-pad]')) return pad(b.dataset.pad); if (b = q('[data-det]')) return breakdown(b.dataset.det);
   if (q('[data-install]')) { installEvt.prompt(); installEvt = null; return shut(); } if (q('#csvGo')) return uploadCsv();
