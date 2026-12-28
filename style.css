@@ -102,3 +102,4 @@ a{color:inherit}.lk{color:var(--link)}.ink{color:var(--ink)}.rt{text-align:right
 .lim{margin:-2px 0 10px;color:var(--sub);font-size:14px}.lim b{color:var(--ink)}
 .fm{height:min(40vh,360px);margin-top:10px}#fz button{padding:0 13px}#fz{margin-top:10px}.cc.pick{outline:3px solid #FFC91F}.cc .way:empty{display:none}
 #fl h3{white-space:nowrap}#fl .cc b{white-space:nowrap}@media(max-width:374px){#fo button{padding:0 11px}}
+.mac{display:block;min-height:44px;margin:10px auto 0;padding:0 18px;border-radius:22px;background:var(--soft);color:var(--sub);font-size:15px;font-weight:700}.pop .mt{margin:24px 0 0;font-size:22px}

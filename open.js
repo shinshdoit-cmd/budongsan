@@ -1,6 +1,6 @@
 // 공개판(https://shinshdoit-cmd.github.io/budongsan, 비밀번호 없음)의 '작은 서버'
 // - data.json(매일 아침 만든 자료)을 받아 앱의 /api/* 요청에 브라우저 안에서 답한다
-// - ★ 관심(단지·평형)은 이 기기 localStorage('stars-v1')에만 저장한다. 기기마다 다른 화면
+// - ★ 관심(단지·평형)은 이 기기 localStorage('stars-v1')에만 저장한다. 맥미니를 연결한 기기는 맥미니 별과 맞춘다
 // - 매물은 낱개가 없고 (단지, 평형) 요약만 있다(매물 수·가장 싼·가운데·5천만원 단위 누적 개수)
 (() => {
   window.__PUB = true;
@@ -28,6 +28,60 @@
   // ★ 목록: [{ zid, area }]. 번호 = 단지번호×1000 + 평형(같은 단지·평형은 하나)
   const stars = () => { const by = new Map(); for (const s of rawStars()) if (cBy[s.zid]) { const area = eff(s); by.set(`${s.zid}|${area}`, { zid: s.zid, area }); } return [...by.values()]; };
   const saveStars = (a) => localStorage.setItem(STAR, JSON.stringify(a));
+  // ---------- 맥미니에 별 보내기 ----------
+  // 맥미니 주소는 이 기기에만 둔다. q: 보낼 별(같은 별은 마지막 것만), base: 지난번에 맥미니에서 본 별
+  // 맥미니에 있었다가(base) 없어진 별만 이 기기에서도 뺀다. 그래서 처음 연결할 때는 합치기만 한다
+  const MAC = 'mac-v1', MACURL = /^https:\/\/[a-z0-9-]+\.[a-z0-9-]+\.ts\.net(:\d{1,5})?$/, kk = (s) => `${s.zid}|${s.area}`;
+  const mac = () => { let m; try { m = JSON.parse(localStorage.getItem(MAC)); } catch {} return { addr: null, q: [], base: [], ...m }; };
+  const setMac = (m) => localStorage.setItem(MAC, JSON.stringify(m));
+  let macOk = null, busy = false, again = false;
+  const tell = (changed) => window.dispatchEvent(new CustomEvent('mac', { detail: { changed } }));
+  const queue = (...list) => { const m = mac(); if (!m.addr) return; const ks = new Set(list.map(kk)); setMac({ ...m, q: [...m.q.filter((x) => !ks.has(kk(x))), ...list.map((x) => ({ ...x, t: Date.now() + Math.random() }))] }); };
+  async function call(addr, q) {
+    const c = new AbortController(), t = setTimeout(() => c.abort(), 4000);
+    try {
+      const r = await realFetch(addr + '/api/star-sync', { cache: 'no-store', credentials: 'omit', signal: c.signal, ...(q.length && { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ changes: q.map(({ zid, area, on }) => ({ zid, area, on })) }) }) });
+      const d = r.ok ? await r.json() : null, n = (x) => Number.isInteger(x) && x > 0;
+      if (!Array.isArray(d?.stars) || !d.stars.every((s) => Array.isArray(s?.zids) && s.zids.length && s.zids.every(n) && n(s.area))) throw new Error('답이 이상함');
+      return d.stars;
+    } finally { clearTimeout(t); }
+  }
+  function mirror(m, list) {   // 맥미니 목록에 맞춘다. 바뀌었으면 true
+    const theirs = new Set(list.flatMap((s) => s.zids.map((zid) => kk({ zid, area: s.area })))), base = new Set(m.base), mine = stars(), had = new Set(mine.map(kk));
+    const gone = new Set(mine.map(kk).filter((k) => base.has(k) && !theirs.has(k)));
+    if (!list.length && gone.size > 1) throw new Error('빈 목록');
+    const add = list.filter((s) => !s.zids.some((zid) => had.has(kk({ zid, area: s.area })))).map((s) => ({ zid: s.zids.find((z) => cBy[z]), area: s.area, x: 1 })).filter((s) => s.zid);
+    if (gone.size || add.length) saveStars([...rawStars().filter((s) => !(cBy[s.zid] && gone.has(kk({ zid: s.zid, area: eff(s) })))), ...add]);
+    setMac({ ...m, base: [...theirs] });
+    return gone.size + add.length > 0;
+  }
+  async function sendStars() {
+    if (!mac().addr) return; if (busy) { again = true; return; }
+    busy = true; let changed = false;
+    try {
+      await ready; await needPairs();
+      do {
+        again = false; const { addr, q } = mac(), sent = q.slice(0, 100), list = await call(addr, sent), m = mac();
+        if (m.addr !== addr) { again = !!m.addr; continue; }   // 그사이 연결을 끊었거나 바꿨다
+        const done = new Set(sent.map((x) => x.t)); m.q = m.q.filter((x) => !done.has(x.t)); setMac(m); macOk = true;
+        if (m.q.length) again = true; else changed = mirror(m, list) || changed;
+      } while (again);
+    } catch { macOk = false; } finally { busy = false; tell(changed); }
+  }
+  window.macStars = {
+    label() { const m = mac(); return !m.addr ? '맥미니 연결' : m.q.length ? `보낼 별 ${m.q.length}개` : macOk == null ? '맥미니 연결 중' : macOk ? '맥미니 연결됨' : '맥미니 연결 끊김'; },
+    addr: () => mac().addr,
+    async set(text) {   // 이름만 넣어도 되게 https://와 포트를 채운다
+      let a = 'https://' + String(text || '').trim().toLowerCase().replace(/^https:\/\//, '').replace(/\/.*$/, '');
+      if (!/:\d+$/.test(a)) a += ':8743'; if (!MACURL.test(a)) return false;
+      if (a !== mac().addr) { await ready; await needPairs(); setMac({ addr: a, q: [], base: [] }); macOk = null; queue(...stars().map((s) => ({ ...s, on: true }))); }
+      tell(false); sendStars(); return true;
+    },
+    off() { localStorage.removeItem(MAC); macOk = null; tell(false); },
+  };
+  window.addEventListener('online', sendStars);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) sendStars(); });
+
   const sid = (zid, area) => zid * 1000 + area;
   const starOf = (zid, area) => (stars().some((s) => s.zid === zid && s.area === area) ? sid(zid, area) : null);
   const pair = (zid, area) => S.pairs[`${zid}|${area}`] || null;
@@ -95,11 +149,11 @@
       let b = {}; try { b = JSON.parse(opt.body || '{}'); } catch {}
       const zid = Number(b.zigbang_id); if (!cBy[zid]) return J({ error: '수집 대상 단지가 아니에요' }, 400);
       const area = viewArea(zid, Math.round(Number(b.area)) || pick84(zid));
-      if (!stars().some((s) => s.zid === zid && s.area === area)) saveStars([...rawStars(), { zid, area, x: 1 }]);
+      if (!stars().some((s) => s.zid === zid && s.area === area)) { saveStars([...rawStars(), { zid, area, x: 1 }]); queue({ zid, area, on: true }); sendStars(); }
       return J({ ok: true, id: sid(zid, area) });
     }
     let m = p.match(/^\/api\/watch\/(\d+)$/);
-    if (m && method === 'DELETE') { const k = keyOf(m[1]); saveStars(rawStars().filter((s) => !(k && s.zid === k.zid && eff(s) === k.area))); return J({ ok: true }); }
+    if (m && method === 'DELETE') { const k = keyOf(m[1]); saveStars(rawStars().filter((s) => !(k && s.zid === k.zid && eff(s) === k.area))); if (k) { queue({ ...k, on: false }); sendStars(); } return J({ ok: true }); }
     if (method !== 'GET') return J({ error: '이 주소에서는 할 수 없는 일이에요' }, 400);
     if (p === '/api/watch/list') return J(stars().map((s) => ({ id: sid(s.zid, s.area), name: cBy[s.zid].name, zids: [s.zid], area: s.area })));
     if (p === '/api/weekly-summary') return J({ generatedAt: S.generatedAt, budget: null, askingRun: S.askingRun, tradeWindow: S.tradeWindow,
@@ -144,7 +198,7 @@
   };
   const ready = realFetch('data.json', { cache: 'no-cache' }).then((r) => { if (!r.ok) throw new Error('자료 파일 없음'); return r.json(); }).then((d) => {
     S = d;
-    setTimeout(() => needPairs().catch(() => {}), 1200);   // 첫 화면이 뜬 뒤 단지 자료를 미리 받아 둔다
+    setTimeout(() => needPairs().then(sendStars).catch(() => {}), 1200);   // 첫 화면이 뜬 뒤 단지 자료를 미리 받아 둔다
     const when = new Date(S.generatedAt).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
     document.querySelectorAll('.gsub').forEach((el) => { if (/비밀번호/.test(el.textContent)) el.textContent = '★·내 돈은 이 폰에만 저장돼요'; });
     const foot = document.getElementById('moreFoot'); if (foot) foot.textContent = `${when} 자료 · 매일 아침 바뀌어요`;

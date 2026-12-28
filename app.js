@@ -316,7 +316,7 @@ ${L ? `<h3>${L.length >= 104 ? '2년' : `${L.length - 1}주`} 흐름 <small>점�
     const ks = [...D.W.keys()].sort((a, b) => D.chg.has(b) - D.chg.has(a)), nc = ks.filter((k) => D.chg.has(k)).length, yday = D.chgAt && D.chgRun >= kst(Date.now() - 864e5) && Date.parse(D.chgRun) - Date.parse(D.chgAt) <= 864e5;
     return brand() + `<div class="hero pb"><div class="hr mid"><div>${nc ? `<p class="k">${yday ? '어제' : md(D.chgAt || D.chgRun)} 이후</p>` : ''}<h1 class="t33">${!ready ? '불러오는<br>중이에요' : !ks.length ? '별을 눌러<br>단지를 모아요' : nc ? `${nc}곳이<br>바뀌었어요` : '지난번과<br>똑같아요'}</h1></div><div class="hop">${face(!ks.length ? 'find' : nc ? 'star' : 'base', 126)}</div></div></div>
 <div class="sheet"><div class="grab"></div><div class="hr mid"><h1 class="t23">관심 단지 <span class="lk">${ks.length}</span></h1>${seg('sm', [['', '목록'], ['1', '지도']], S.smap ? '1' : '')}</div>
-${S.smap ? '<div id="wm"></div>' : `<button class="add" data-find>${I('find')}역이나 단지 이름으로 추가</button>`}<div class="list" style="margin-top:14px">${ks.map(card).join('') || (ready ? '<p class="sub pad">아직 모은 단지가 없어요.</p>' : '')}</div><div id="rq"></div>
+${S.smap ? '<div id="wm"></div>' : `<button class="add" data-find>${I('find')}역이나 단지 이름으로 추가</button>`}<div class="list" style="margin-top:14px">${ks.map(card).join('') || (ready ? '<p class="sub pad">아직 모은 단지가 없어요.</p>' : '')}</div><div id="rq"></div>${PUB ? `<button class="mac" data-mac>${macStars.label()}</button>` : ''}
 <h3>더 찾아보기</h3><div class="list">${PUB ? '' : `<button class="row go" data-go><span class="no">${I('train')}</span><span class="n">출퇴근으로 찾기</span>${I('next')}</button>`}${ready && more ? recommend(3).map(card).join('') : wait()}</div></div>`;
   },
   home() {
@@ -446,6 +446,12 @@ function breakdown(t) {
 const pickMine = () => pop(`<h1 class="ph">내 지역을 골라 주세요</h1><div class="list" style="margin:0 -20px">${D.home.groups.map((g) => `<button class="row two" data-pickmine="${esc(g.key)}"><span><span class="n">${esc(g.key)}</span><span class="sub">${esc(g.members.map(guShort).join('·'))}</span></span>${g.key === S.mine ? '<span class="tag">지금 내 지역</span>' : ''}</button>`).join('')}</div>`);
 let installEvt = null; window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installEvt = e; });
 const standalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+function macPop() {   // 공개판: 별을 보낼 내 맥미니 주소(이 기기에만 저장)
+  pop(`<h2 class="mt">맥미니 연결</h2><input class="srch" id="ma" type="text" inputmode="url" enterkeyhint="done" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="https://…ts.net" aria-label="맥미니 주소" value="${esc(macStars.addr() || '')}"><button class="btn" id="mk">저장</button>${macStars.addr() ? '<button class="btn s" id="mo">연결 끊기</button>' : ''}`);
+  const save = async () => ((await macStars.set($('#ma').value).catch(() => false)) ? shut() : toast('주소를 확인해 주세요'));
+  $('#mk').onclick = save; $('#ma').onkeydown = (e) => { if (e.key === 'Enter') save(); };
+  if ($('#mo')) $('#mo').onclick = () => { macStars.off(); shut(); };
+}
 async function info(first) {
   const f = await get('/api/freshness').catch(() => ({})), iOS = /iPhone|iPad/.test(navigator.userAgent), day = (d) => (d ? `(${+d.slice(5, 7)}.${+d.slice(8, 10)})` : '');
   pop(`<div class="top"><span class="tagw">${first ? '처음 오셨나요?' : '안내'}</span><button class="ib x" data-shut aria-label="닫기">${I('x')}</button>${face('hi', 150)}</div><h1>집값이 어디로 가는지<br><span class="lk">숫자 하나로</span> 보여 줘요</h1>${[['오늘 흐름부터 봐요', '내 지역과 서울이 오르는지 내리는지 나와요.'], ['지도에서 지역을 골라요', '빨강은 오른 곳, 파랑은 내린 곳이에요.'], ['별을 눌러 단지를 모아요', '새 매물과 새 거래가 생기면 알려 줘요.'], ...(standalone() ? [] : [['홈 화면에 추가해요', iOS ? '공유 버튼을 누르고 ‘홈 화면에 추가’를 골라요.' : '브라우저 메뉴에서 ‘홈 화면에 추가’를 골라요.']])].map((a, i) => `<div class="step"><i>${i + 1}</i><span><b>${a[0]}</b><span class="sub">${a[1]}</span></span></div>`).join('')}
@@ -554,7 +560,7 @@ document.addEventListener('click', (e) => {
   if (q('[data-retry]')) return draw(1);
   if (b = q('[data-x]')) return openX(b.dataset.x);
   if (b = q('[data-g]')) { const k = b.dataset.g; if (S.tab === 'region' && S.cmp) { const i = S.cmp.indexOf(k); i >= 0 ? S.cmp.splice(i, 1) : S.cmp.length < 4 && S.cmp.push(k); return draw(1); } return go('group', { g: k, all: 0 }); }
-  if (q('[data-info]')) return info(); if (q('[data-find]')) return find(); if (q('[data-mine]')) return pickMine();
+  if (q('[data-info]')) return info(); if (q('[data-find]')) return find(); if (q('[data-mac]')) return macPop(); if (q('[data-mine]')) return pickMine();
   if (b = q('[data-pickmine]')) { const k = b.dataset.pickmine; store.set('mine-v1', k); return loadSig(D.home.groups.find((g) => g.key === k).members).then(() => { S.mine = S.pick = k; shut(); draw(); }, () => toast('지금은 바꿀 수 없어요')); }
   if (q('[data-big]')) return bigMap();
   if (q('[data-go]')) { go('go'); if (!D.commute) import('./commute.js' + VER).then((m) => { D.commute = m.start(ctx); if (S.tab === 'go') draw(1); }); return; }
@@ -574,6 +580,15 @@ document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { shut(); 
 // 지도·출퇴근 조각이 쓰는 것
 const ctx = { sync, $, esc, ek, dot, gu, get, post, pop, shut, toast, store, seg, I, PUB, D, S, shortName, budget, budgetOf: (z, a) => budget(D.X?.get(`${z}|${a.area}`)), hasMoney, openX, toggleStar, loadComplexes, groupOf, minOf: (z, a) => D.X?.get(`${z}|${a.area}`)?.min ?? a.askMin, draw: () => draw(1), face };
 kmap.start(ctx);
+
+// 공개판: 맥미니와 별을 맞춘 뒤
+if (PUB) window.addEventListener('mac', async (e) => {
+  const paint = () => { const b = $('[data-mac]'); if (b) b.textContent = macStars.label(); }; paint();
+  if (!e.detail.changed || !D.starId) return;
+  await loadStars().catch(() => {}); jobs.starsOk = true; kmap.refresh();
+  document.querySelectorAll('[data-st]').forEach((b) => { const v = D.starId.has(b.dataset.st); b.classList.toggle('on', v); b.setAttribute('aria-pressed', v); });
+  if (S.tab === 'star') draw(1);
+});
 
 // ---------- 시작 ----------
 try {
