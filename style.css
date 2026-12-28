@@ -103,3 +103,10 @@ a{color:inherit}.lk{color:var(--link)}.ink{color:var(--ink)}.rt{text-align:right
 .fm{height:min(40vh,360px);margin-top:10px}#fz button{padding:0 13px}#fz{margin-top:10px}.cc.pick{outline:3px solid #FFC91F}.cc .way:empty{display:none}
 #fl h3{white-space:nowrap}#fl .cc b{white-space:nowrap}@media(max-width:374px){#fo button{padding:0 11px}}
 .mac{display:block;min-height:44px;margin:10px auto 0;padding:0 18px;border-radius:22px;background:var(--soft);color:var(--sub);font-size:15px;font-weight:700}.pop .mt{margin:24px 0 0;font-size:22px}
+/* 둘째 자리까지 있는 긴 값 */
+.sq b.lg{font-size:22px}.sq b.lg small{font-size:13px}.tile b.lg{font-size:22px}.hero .big.lg{font-size:58px}.hero .big.lg small{font-size:26px}
+@media(max-width:374px){.t3 .tile b.lg{font-size:17px;line-height:1.42}.hero .big.lg{font-size:44px}.hero .big.lg small{font-size:22px}}
+/* 관심 단지 비교 */
+#wb{height:48px;border-radius:24px}.ct{max-height:44vh;overflow:auto;margin:0 -8px;scrollbar-width:none}.ct table{width:100%;table-layout:fixed;border-collapse:collapse;font-size:14px;line-height:1.25}.ct tr>:first-child{width:54px;text-align:left;color:#bbb;font-size:12px;font-weight:500}
+.ct th,.ct td{padding:5px 3px;text-align:center;vertical-align:top;font-weight:700;border-top:1px solid #333}.ct thead th,.ct thead td{border:0;position:sticky;top:0;background:#141414;font-size:12px;overflow-wrap:anywhere}.ct th i{display:block;width:18px;height:5px;border-radius:3px;margin:0 auto 4px}.ct small{display:block;color:#bbb;font-size:11px;font-weight:500}.ct .up{color:#FF7A6B}.ct .down{color:#7DB2FF}
+@media(max-width:374px){.ct table{font-size:12.5px}.ct tr>:first-child{width:46px;font-size:11px}.ct small{font-size:10.5px}}

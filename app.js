@@ -15,6 +15,9 @@ const store = { get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? 
 const pc = (x, d = 2) => { if (x == null) return '–'; const s = Math.abs(x * 100).toFixed(d); return (+s === 0 ? '' : x > 0 ? '+' : '−') + s; };   // 0.012 → +1.20
 const cl = (x) => (x > 0 ? 'up' : x < 0 ? 'down' : '');
 const ek = (v) => (v == null ? '–' : String(+(v / 10000).toFixed(1)));   // 만원 → 억
+const e2 = (v) => (v == null ? '–' : String(+(v / 10000).toFixed(2)));   // 거래 한 건·가장 싼 매물은 둘째 자리까지, 가운데 값·평균은 첫째 자리(ek)
+const lg = (v) => (e2(v).length > 4 ? 'lg' : '');   // 17.55처럼 긴 값은 조금 작게
+const won2 = (v) => (v >= 10000 ? e2(v) + '억' : Math.round(v).toLocaleString() + '만');
 const won = (v) => (v >= 10000 ? ek(v) + '억' : Math.round(v).toLocaleString() + '만');
 const man = (v) => { const a = Math.floor(v / 1e4), b = v % 1e4; return v ? [a ? a + '억' : '', b ? b.toLocaleString() + '만' : ''].filter(Boolean).join(' ') + '원' : '0원'; };
 const md = (d) => +d.slice(5, 7) + '월 ' + +d.slice(8, 10) + '일';
@@ -31,7 +34,7 @@ const I = (n) => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${PATHS[
 const face = (m, s) => `<svg class="h" width="${s}" height="${s}" viewBox="-14 -10 228 214" aria-hidden="true"><g filter="url(#stk)" stroke-linecap="round" stroke-linejoin="round">${FACES[m]}</g></svg>`;
 
 // ---------- 상태 ----------
-const S = { tab: 'today', mine: null, pick: '서울', met: 'w4', view: 'all', cmp: null, g: null, all: 0, x: null, prev: 'star', smap: false, m: null, size: '', ord: 'hh', fitN: 10, yr: 2, dot: null, more: false };
+const S = { tab: 'today', mine: null, pick: '서울', met: 'w4', view: 'all', cmp: null, wc: null, g: null, all: 0, x: null, prev: 'star', smap: false, m: null, size: '', ord: 'hh', fitN: 10, yr: 2, dot: null, more: false };
 const D = { cfg: {}, home: null, sig: {}, reg: {}, X: null, Z: null, W: new Map(), starId: new Map(), chg: new Map(), chgAt: null, det: new Map(), sim: new Map(), settings: null };
 
 // 내 돈(이 기기에만). 옛 저장값의 '기타 대출(other)'은 신용대출로 옮긴다. 계산 방식이 같아 살 수 있는 집값은 그대로다
@@ -72,12 +75,13 @@ const loadComplexes = () => once('complexes', async () => {
   D.Z = new Map(m.complexes.map((c) => [c.zid, c])); D.X = new Map(); D.run = g.run;
   for (const r of g.rows) {
     const c = D.Z.get(r.zid) || {};
-    D.X.set(`${r.zid}|${r.area}`, { z: r.zid, a: r.area, n: shortName(r.complex, r.dong), r: r.region, dg: r.dong || '', hh: c.households, y: c.built, lat: c.lat, lng: c.lng, ...(r.askLow != null ? { min: r.askLow, skip: r.askSkip } : lowest(r.askMin, r.askMedian, r.askBins)), med: r.askMedian, cnt: r.askCount, tr: r.tradeMedian, l: c.areas?.find((q) => q.area === r.area)?.lastTrade || null, py: c.areas?.find((q) => q.area === r.area)?.py, tn: r.tradeCount, gap: r.gap, bins: r.askBins });
+    D.X.set(`${r.zid}|${r.area}`, { z: r.zid, a: r.area, n: shortName(r.complex, r.dong), r: r.region, dg: r.dong || '', hh: c.households, y: c.built, op: c.opens, o: c.areas?.find((q) => q.area === r.area)?.oldTrade || null, lat: c.lat, lng: c.lng, ...(r.askLow != null ? { min: r.askLow, skip: r.askSkip } : lowest(r.askMin, r.askMedian, r.askBins)), med: r.askMedian, cnt: r.askCount, tr: r.tradeMedian, l: c.areas?.find((q) => q.area === r.area)?.lastTrade || null, py: c.areas?.find((q) => q.area === r.area)?.py, tn: r.tradeCount, gap: r.gap, bins: r.askBins });
   }
 });
 const loadStars = async () => {
   const [w, l, ch] = await Promise.all([get('/api/weekly-summary'), get('/api/watch/list'), get('/api/changes').catch(() => null)]);
-  D.W = new Map(w.watch.map((x) => [`${x.zid}|${x.area}`, { z: x.zid, a: x.area, n: shortName(x.name, x.dong), r: x.region, dg: x.dong || '', hh: x.households, lat: x.lat, lng: x.lng, ...(x.askPrices?.length ? { min: x.askPrices.find((p) => !odd(p, x.askMedian)) } : lowest(x.askMin, x.askMedian, x.askBins)), med: x.askMedian, cnt: x.askCount, tr: x.tradeMedian, l: x.lastTrade, py: x.py, tn: x.tradeCount, gap: x.gap, bins: x.askBins, asks: x.askPrices?.filter((p) => !odd(p, x.askMedian)) }]));
+  D.W = new Map(w.watch.map((x) => [`${x.zid}|${x.area}`, { z: x.zid, a: x.area, n: shortName(x.name, x.dong), r: x.region, dg: x.dong || '', hh: x.households, y: x.built, op: x.opens, o: x.oldTrade || null, lat: x.lat, lng: x.lng, ...(x.askPrices?.length ? { min: x.askPrices.find((p) => !odd(p, x.askMedian)) } : lowest(x.askMin, x.askMedian, x.askBins)), med: x.askMedian, cnt: x.askCount, tr: x.tradeMedian, l: x.lastTrade, py: x.py, tn: x.tradeCount, gap: x.gap, bins: x.askBins, asks: x.askPrices?.filter((p) => !odd(p, x.askMedian)) }]));
+  if (S.wc) S.wc = S.wc.filter((k) => D.W.has(k));
   D.starId = new Map(l.flatMap((x) => x.zids.map((z) => [`${z}|${x.area}`, x.id])));
   D.chg = new Map(); D.chgAt = null; D.chgRun = ch?.latestRun || null;
   for (const it of ch?.items || []) { const t = changeTag(it); if (t) { D.chg.set(`${it.zid}|${it.area}`, t); const p = it.prevRun || ch.prevTradeDay; if (p && (!D.chgAt || p < D.chgAt)) D.chgAt = p; } }
@@ -96,10 +100,10 @@ const wait = (m = 'find') => `<div class="wait">${face(m, 110)}</div>`;
 function changeTag(x) {
   const list = Array.isArray(x.newAsks) ? x.newAsks : null, mv = x.moved || [], cut = mv.filter((m) => m.to < m.from), up = mv.filter((m) => m.to > m.from);
   const n = { a: list ? list.length : x.newAsks || 0, c: x.moved ? cut.length : x.cut || 0, u: x.moved ? up.length : x.up || 0, t: x.newTrades?.length || 0, g: x.gone || 0 };
-  if (n.c) return cut[0] ? `값 내림 · ${ek(cut[0].from)}억 → ${ek(cut[0].to)}억` : `값 내린 매물 ${n.c}개`;
-  if (n.a) return list ? `새 매물 ${n.a}개 · ${ek(Math.min(...list.map((v) => v.price)))}억부터` : `새 매물 ${n.a}개`;
-  if (n.t) return `새 실거래 · ${ek(x.newTrades[0].price)}억`;
-  if (n.u) return up[0] ? `값 올림 · ${ek(up[0].from)}억 → ${ek(up[0].to)}억` : `값 올린 매물 ${n.u}개`;
+  if (n.c) return cut[0] ? `값 내림 · ${e2(cut[0].from)}억 → ${e2(cut[0].to)}억` : `값 내린 매물 ${n.c}개`;
+  if (n.a) return list ? `새 매물 ${n.a}개 · ${e2(Math.min(...list.map((v) => v.price)))}억부터` : `새 매물 ${n.a}개`;
+  if (n.t) return `새 ${x.newTrades[0].old ? '옛 집 거래' : '실거래'} · ${e2(x.newTrades[0].price)}억`;
+  if (n.u) return up[0] ? `값 올림 · ${e2(up[0].from)}억 → ${e2(up[0].to)}억` : `값 올린 매물 ${n.u}개`;
   return n.g ? `매물 ${n.g}개 빠짐` : null;
 }
 
@@ -147,8 +151,8 @@ function loan(m, p, v = p) {
 function afford(m, v) {
   let lo = 0, hi = 2e7;
   for (let i = 0; i < 40; i++) { const p = (lo + hi) / 2; m.cash + others(m) + loan(m, p, v) >= p + cost(p, m.first) ? lo = p : hi = p; }
-  const p = Math.floor(lo / 100) * 100, L = loan(m, p, v);
-  return { p, L, mo: pmt(L, rate()), mc: m.credit * (rate() + 1) / 1200, mk: corpPay(m), c: cost(p, m.first) };
+  const p = Math.floor(lo / 100) * 100, c = cost(p, m.first), L = Math.min(loan(m, p, v), Math.max(0, p + c - m.cash - others(m)));   // 한도가 남아도 필요한 만큼만 받는다
+  return { p, L, mo: pmt(L, rate()), mc: m.credit * (rate() + 1) / 1200, mk: corpPay(m), c };
 }
 function buy(m, p, a, v) {   // 이 값에 사면: 필요한 만큼만 주담대를 받는다
   const lack = p + cost(p, m.first, a) - m.cash - others(m), L = Math.min(Math.max(0, lack), loan(m, p, v));
@@ -157,7 +161,14 @@ function buy(m, p, a, v) {   // 이 값에 사면: 필요한 만큼만 주담대
 const hasMoney = () => S.m.cash != null;
 const dealt = (x) => x?.tr ?? x?.l?.price;   // 석 달 실거래 가운데 값, 없으면 최근 거래. x.l = 최근 거래(직거래 뺌)
 const size = (a, py) => a + '㎡' + (py ? ` · ${py}평` : '');
-const lately = (x) => `최근 거래 <b class="ink">${x.l ? ek(x.l.price) + '억' : '없음'}</b>${x.l ? ` · ${x.l.date >= kst(Date.now() - 300 * 864e5) ? dot(x.l.date).slice(3) : dot(x.l.date)}` : ''}`;
+const sz = (x) => (x.op && x.min == null ? '옛 집 ' : '') + size(x.a, x.py);
+const yr = (x) => (x.op ? `${+x.op.slice(0, 4)}년${x.op[4] ? ` ${+x.op.slice(5)}월` : ''} 입주 예정` : x.y ? `${x.y}년` : '');
+// 가장 싼 매물을 견줄 값: 석 달 거래 가운데 값, 없으면 최근 거래
+function versus(x) {
+  const b = x.tr != null ? { p: x.tr, k: '석 달' } : x.l ? { p: x.l.price, k: '최근', d: x.l.date } : null;
+  return x.min == null || !b ? null : { ...b, r: x.min / b.p - 1 };
+}
+const lately = (x) => { const t = x.l || x.o; return `${x.l || !x.o ? '최근 거래' : '옛 집 거래'} <b class="ink">${t ? e2(t.price) + '억' : '없음'}</b>${t ? ` · ${t.date >= kst(Date.now() - 300 * 864e5) ? dot(t.date).slice(3) : dot(t.date)}` : ''}`; };
 const budget = (x) => (hasMoney() ? afford(S.m, dealt(x)).p : D.settings ? Math.max(D.settings.cash2027 || 0, D.settings.cash2028 || 0) || null : null);   // 맥미니: 내 돈을 안 넣었으면 서버에 저장된 예산
 function inBudget(x, B) {   // 예산 안 매물 수(공개판은 5천만원 단위 누적 개수라 '약')
   if (B == null || x.min == null || B < x.min) return 0;
@@ -207,7 +218,7 @@ function heroLine() {
 function dots(x) {
   const el = $('#dc'); if (!el) return;
   const W = el.clientWidth, Ht = 230, ask = x.min != null, R = ask ? 70 : 16, end = Date.parse(x.run || kst()), x0 = end - S.yr * 365.25 * 864e5, near = 92 * 864e5;
-  const T = x.t.filter((t) => !t.direct).map((t) => ({ at: Date.parse(t.date), ...t })).filter((t) => t.at >= x0), all = [...T.map((t) => t.price), ...(ask ? [x.min, x.med] : [])];
+  const T = x.t.filter((t) => !t.direct && (!t.old || x.old)).map((t) => ({ at: Date.parse(t.date), ...t })).filter((t) => t.at >= x0), all = [...T.map((t) => t.price), ...(ask ? [x.min, x.med] : [])];
   if (!all.length) { el.innerHTML = '<p class="empty">이 기간에는 거래가 없어요</p>'; $('#tc').textContent = ''; $('#dt').hidden = true; return; }
   const lo = Math.min(...all), hi = Math.max(...all), st = [5e3, 1e4, 2e4, 5e4, 1e5].find((s) => (hi - lo) / s <= 4) || 2e5, a = Math.floor(lo / st) * st, b = Math.max(a + st, Math.ceil(hi / st) * st);
   const X = (t) => 42 + (Math.min(t, end) - x0) / (end - x0) * (W - 42 - R), pad = ask ? 24 : 12, Y = (v) => pad + (b - v) / (b - a) * (Ht - (ask ? 46 : 30) - pad);
@@ -223,11 +234,11 @@ function dots(x) {
   if (ask) {
     const low = Y(x.min), top = Math.min(Y(x.med), low - 8), last = months.at(-1);
     if (last) g += `<line x1="${X(last[0])}" y1="${Y(last[1])}" x2="${W - 54}" y2="${low}" stroke="var(--ask)" stroke-width="3" stroke-dasharray="2 7" stroke-linecap="round"/>`;
-    g += `<rect x="${W - 54}" y="${top}" width="44" height="${low - top}" rx="8" fill="var(--ask)" opacity=".3"/><rect x="${W - 56}" y="${low - 3}" width="48" height="6" rx="3" fill="var(--ask)"/>${x.med > x.min ? `<text x="${W}" y="${top - 7}" text-anchor="end">가운데 ${ek(x.med)}억</text>` : ''}<text x="${W - 32}" y="${low + 19}" text-anchor="middle" style="fill:var(--ask);font-weight:800">지금 호가</text><text x="${W - 32}" y="${low + 38}" text-anchor="middle" class="l">${ek(x.min)}억</text>`;
+    g += `<rect x="${W - 54}" y="${top}" width="44" height="${low - top}" rx="8" fill="var(--ask)" opacity=".3"/><rect x="${W - 56}" y="${low - 3}" width="48" height="6" rx="3" fill="var(--ask)"/>${x.med > x.min ? `<text x="${W}" y="${top - 7}" text-anchor="end">가운데 ${ek(x.med)}억</text>` : ''}<text x="${W - 32}" y="${low + 19}" text-anchor="middle" style="fill:var(--ask);font-weight:800">지금 호가</text><text x="${W - 32}" y="${low + 38}" text-anchor="middle" class="l">${e2(x.min)}억</text>`;
   }
   el.innerHTML = `<svg viewBox="0 0 ${W} ${Ht}">${g}</svg>`;
   const dt = $('#dt'); dt.hidden = S.dot == null || !t;
-  if (t) dt.innerHTML = `<span>${dot(t.date)}${t.floor != null ? ` · ${t.floor}층` : ''}</span><span class="rt"><b class="j">${+(t.price / 1e4).toFixed(2)}억</b>${ask ? `<br><small>지금 호가가 ${x.min === t.price ? '같음' : won(Math.abs(x.min - t.price)) + (x.min > t.price ? ' 높음' : ' 낮음')}</small>` : ''}</span>`;
+  if (t) dt.innerHTML = `<span>${dot(t.date)}${t.floor != null ? ` · ${t.floor}층` : ''}</span><span class="rt"><b class="j">${e2(t.price)}억</b>${ask && !t.old ? `<br><small>지금 호가가 ${x.min === t.price ? '같음' : won2(Math.abs(x.min - t.price)) + (x.min > t.price ? ' 높음' : ' 낮음')}</small>` : ''}</span>`;
   el.onclick = (e) => {   // 가장 가까운 점(40px 안)
     const r = el.getBoundingClientRect(), px = e.clientX - r.left, py = e.clientY - r.top; let bi = null, bd = 1600;
     T.forEach((q, i) => { const d = (X(q.at) - px) ** 2 + (Y(q.price) - py) ** 2; if (d < bd) { bd = d; bi = i; } });
@@ -243,8 +254,21 @@ const brand = () => { const m = mood(); return `<div class="bar"><span class="lo
 const xOf = (k) => D.W.get(k) || D.X?.get(k);
 const card = (k) => {
   const x = xOf(k), c = D.starId.has(k) && D.chg.get(k);
-  return `<div class="cc"><button class="sq ${x.min == null ? 'o' : ''}" data-x="${k}" aria-label="${esc(x.n)} 열기">${x.min == null ? '<span>매물<br>없음</span>' : `<span>가장 싼</span><b>${ek(x.min)}<small>억</small></b>`}</button><button data-x="${k}"><span class="n">${esc(x.n)}</span><span class="sub">${esc(gu(x.r))} · ${size(x.a, x.py)}</span><br><span class="sub">${lately(x)}</span>${c ? `<br><span class="tag">${esc(c)}</span>` : ''}</button>${star(k)}</div>`;
+  return `<div class="cc"><button class="sq ${x.min == null ? 'o' : ''}" data-x="${k}" aria-label="${esc(x.n)} 열기">${x.min == null ? '<span>매물<br>없음</span>' : `<span>가장 싼</span><b class="${lg(x.min)}">${e2(x.min)}<small>억</small></b>`}</button><button data-x="${k}"><span class="n">${esc(x.n)}</span><span class="sub">${esc(gu(x.r))} · ${sz(x)}</span><br><span class="sub">${lately(x)}</span>${x.op ? `<br><span class="sub">${yr(x)}</span>` : ''}${c ? `<br><span class="tag">${esc(c)}</span>` : ''}</button>${star(k)}</div>`;
 };
+// 관심 단지 비교: 고르는 줄과 나란히 보는 표
+const pickRow = (k) => {
+  const x = D.W.get(k), i = S.wc.indexOf(k);
+  return `<button class="row" data-w="${k}" aria-pressed="${i >= 0}"><span class="no" style="background:${i < 0 ? 'var(--soft2)' : CMP[i]};color:#141414">${i < 0 ? '' : '✓'}</span><span><span class="n">${esc(x.n)}</span><span class="sub">${esc(gu(x.r))} · ${sz(x)}</span></span><span class="r"><span class="v">${x.min == null ? '–' : `${e2(x.min)}<small>억</small>`}</span></span></button>`;
+};
+function table(xs) {
+  const eok = (v, f) => (v == null ? '–' : f(v) + '억'), sub = (t) => (t ? `<small>${t}</small>` : '');
+  const R = [['지금 호가', (x) => eok(x.min, e2)], ['가운데', (x) => eok(x.cnt ? x.med : null, ek)], ['매물', (x) => (x.cnt || 0) + '개'],
+    ['최근 거래', (x) => (x.l || x.o ? `${e2((x.l || x.o).price)}억${sub(dot((x.l || x.o).date))}${x.l ? '' : sub('옛 집 거래')}` : '–')],
+    ['차이', (x) => { const v = versus(x); return v ? `<span class="${cl(v.r)}">${pc(v.r, 1)}%</span>${sub(`${v.k} 거래보다`)}${v.d ? sub(dot(v.d)) : ''}` : '–'; }],
+    ['전용·평', (x) => `${x.op && x.min == null ? sub('옛 집') : ''}${x.a}㎡${sub(x.py && x.py + '평')}`], ['준공', (x) => yr(x) || '–'], ['세대수', (x) => (x.hh ? x.hh.toLocaleString() : '–')]];
+  return `<div class="ct"><table><thead><tr><td></td>${xs.map((x, i) => `<th scope="col"><i style="background:${CMP[i]}"></i>${esc(x.n)}</th>`).join('')}</tr></thead><tbody>${R.map(([n, f]) => `<tr><th scope="row">${n}</th>${xs.map((x) => `<td>${f(x)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+}
 // 단지마다 평형 하나씩: 조건에 맞는 평형 중 매물이 가장 많은 것
 function reps(ok, count = (x) => x.cnt) {
   const per = new Map();
@@ -271,8 +295,8 @@ const SIZE = { '': [40, 1e4], s: [50, 70], m: [70, 90], l: [90, 1e4] };
 const ORD = { hh: (p, q) => (q.x.hh || 0) - (p.x.hh || 0), y: (p, q) => (q.x.y || 0) - (p.x.y || 0), min: (p, q) => p.x.min - q.x.min };
 let fitAll = [], fitSeen = null, fitSel = null;   // fitSeen: 지도에 보이는 것(null이면 지도 없이 전부)
 function fitCard({ k, x }, sel) {
-  const gap = x.tn && x.tr ? x.min / x.tr - 1 : null;
-  return `<div class="cc ${sel ? 'pick' : ''}"><button class="sq" data-x="${k}" aria-label="${esc(x.n)} 열기"><span>가장 싼</span><b>${ek(x.min)}<small>억</small></b></button><button data-x="${k}"><span class="n">${esc(x.n)}</span><span class="sub">${[`${esc(gu(x.r))} ${esc(x.dg)}`, `<b class="ink">${size(x.a, x.py)}</b>`].join(' · ')}</span><br><span class="sub">${[x.y && `${x.y}년`, x.hh && `${x.hh.toLocaleString()}세대`, `매물 ${x.cnt}개`].filter(Boolean).join(' · ')}</span><br><span class="sub">${lately(x)}</span>${gap == null ? '' : `<br><span class="sub">석 달 거래보다 <b class="${cl(gap)}">${pc(gap, 1)}%</b></span>`}<span class="sub way" data-way="${k}"></span></button>${star(k)}</div>`;
+  const v = versus(x);
+  return `<div class="cc ${sel ? 'pick' : ''}"><button class="sq" data-x="${k}" aria-label="${esc(x.n)} 열기"><span>가장 싼</span><b class="${lg(x.min)}">${e2(x.min)}<small>억</small></b></button><button data-x="${k}"><span class="n">${esc(x.n)}</span><span class="sub">${[`${esc(gu(x.r))} ${esc(x.dg)}`, `<b class="ink">${size(x.a, x.py)}</b>`].join(' · ')}</span><br><span class="sub">${[yr(x), x.hh && `${x.hh.toLocaleString()}세대`, `매물 ${x.cnt}개`].filter(Boolean).join(' · ')}</span><br><span class="sub">${lately(x)}</span>${v ? `<br><span class="sub">${v.k} 거래보다 <b class="${cl(v.r)}">${pc(v.r, 1)}%</b></span>` : ''}<span class="sub way" data-way="${k}"></span></button>${star(k)}</div>`;
 }
 function fitList() {
   const el = $('#fl'); if (!el) return;
@@ -309,29 +333,29 @@ ${dm == null ? '' : `<div class="tile wide"><span>집을 사려는 사람이<b>$
     return bar(g.key) + `<div class="map s" id="mp">${map(S.vb, g)}</div><div class="sheet"><div class="grab"></div><div class="blue"><div class="peek">${face(g.change4w > 0 ? 'up' : 'down', 92)}</div><p><b>${g.change52w != null ? '1년 새 집값' : '최근 석 달 집값'}</b></p><div class="big" style="font-size:62px;margin-top:4px">${pc(main, 1)}<small>%</small></div><p style="margin-top:8px">1주 <b>${pc(g.change1w)}%</b> · 4주 <b>${pc(g.change4w)}%</b>${g.change104w != null ? ` · 2년 <b>${pc(g.change104w, 1)}%</b>` : ''}</p></div>
 ${L ? `<h3>${L.length >= 104 ? '2년' : `${L.length - 1}주`} 흐름 <small>점선은 서울 전체</small></h3><div class="fig" id="gl"></div>` : ''}
 <h3>구별로 보면 <small>최근 4주</small></h3><div class="gu">${g.members.map((m) => { const r = D.reg[m]; return `<div class="tile">${esc(gu(m))}<b class="${cl(r?.w4)}">${pc(r?.w4)}%</b>${r?.med ? `84㎡ ${ek(r.med)}억` : ''}</div>`; }).join('')}</div>
-<h3>단지 <small>${ok ? `모은 단지 ${top.length}곳, 큰 단지부터` : ''}</small></h3>${ok ? `<div class="list">${shown.map(({ k, x }, i) => `<button class="row" data-x="${k}"><span class="no">${i + 1}</span><span><span class="n">${esc(x.n)}</span><span class="sub">${esc(gu(x.r))} · ${size(x.a, x.py)} · 매물 ${x.cnt}개</span></span><span class="r"><span class="v">${x.min == null ? '–' : `${ek(x.min)}<small>억</small>`}</span><span class="sub">최근 거래 ${x.l ? ek(x.l.price) + '억' : '없음'}</span></span></button>`).join('')}</div>${top.length > shown.length ? '<button class="btn s" id="ga">단지 더 보기</button>' : ''}` : wait()}</div>`;
+<h3>단지 <small>${ok ? `모은 단지 ${top.length}곳, 큰 단지부터` : ''}</small></h3>${ok ? `<div class="list">${shown.map(({ k, x }, i) => `<button class="row" data-x="${k}"><span class="no">${i + 1}</span><span><span class="n">${esc(x.n)}</span><span class="sub">${esc(gu(x.r))} · ${sz(x)} · 매물 ${x.cnt}개</span></span><span class="r"><span class="v">${x.min == null ? '–' : `${e2(x.min)}<small>억</small>`}</span><span class="sub">${x.l || !x.o ? '최근 거래' : '옛 집 거래'} ${x.l || x.o ? e2((x.l || x.o).price) + '억' : '없음'}</span></span></button>`).join('')}</div>${top.length > shown.length ? '<button class="btn s" id="ga">단지 더 보기</button>' : ''}` : wait()}</div>`;
   },
   star() {
     const ready = need(jobs.starsOk, () => starsReady().then(() => { jobs.starsOk = true; })), more = need(D.X, loadComplexes);
     const ks = [...D.W.keys()].sort((a, b) => D.chg.has(b) - D.chg.has(a)), nc = ks.filter((k) => D.chg.has(k)).length, yday = D.chgAt && D.chgRun >= kst(Date.now() - 864e5) && Date.parse(D.chgRun) - Date.parse(D.chgAt) <= 864e5;
     return brand() + `<div class="hero pb"><div class="hr mid"><div>${nc ? `<p class="k">${yday ? '어제' : md(D.chgAt || D.chgRun)} 이후</p>` : ''}<h1 class="t33">${!ready ? '불러오는<br>중이에요' : !ks.length ? '별을 눌러<br>단지를 모아요' : nc ? `${nc}곳이<br>바뀌었어요` : '지난번과<br>똑같아요'}</h1></div><div class="hop">${face(!ks.length ? 'find' : nc ? 'star' : 'base', 126)}</div></div></div>
 <div class="sheet"><div class="grab"></div><div class="hr mid"><h1 class="t23">관심 단지 <span class="lk">${ks.length}</span></h1>${seg('sm', [['', '목록'], ['1', '지도']], S.smap ? '1' : '')}</div>
-${S.smap ? '<div id="wm"></div>' : `<button class="add" data-find>${I('find')}역이나 단지 이름으로 추가</button>`}<div class="list" style="margin-top:14px">${ks.map(card).join('') || (ready ? '<p class="sub pad">아직 모은 단지가 없어요.</p>' : '')}</div><div id="rq"></div>${PUB ? `<button class="mac" data-mac>${macStars.label()}</button>` : ''}
+${S.smap ? '<div id="wm"></div>' : `<div class="hr mid" style="margin-top:14px"><button class="add" style="margin:0" data-find>${I('find')}${ks.length > 1 ? '역이나 단지 추가' : '역이나 단지 이름으로 추가'}</button>${ks.length > 1 ? `<button class="chip ${S.wc ? 'on' : ''}" id="wb">${S.wc ? '닫기' : '비교'}</button>` : ''}</div>`}<div class="list" style="margin-top:14px">${ks.map(S.wc && !S.smap ? pickRow : card).join('') || (ready ? '<p class="sub pad">아직 모은 단지가 없어요.</p>' : '')}</div><div id="rq"></div>${PUB ? `<button class="mac" data-mac>${macStars.label()}</button>` : ''}
 <h3>더 찾아보기</h3><div class="list">${PUB ? '' : `<button class="row go" data-go><span class="no">${I('train')}</span><span class="n">출퇴근으로 찾기</span>${I('next')}</button>`}${ready && more ? recommend(3).map(card).join('') : wait()}</div></div>`;
   },
   home() {
     const x = D.det.get(S.x);
     if (!need(x, () => loadDetail(S.x))) { const q = xOf(S.x); return bar(q?.n || '') + `<div class="hero pb"><p class="k">&nbsp;</p><h1 class="t33">불러오는<br>중이에요</h1></div><div class="sheet"><div class="grab"></div>${wait('key')}</div>`; }
-    const k = x.k, m = S.m, B = budget(x), n = inBudget(x, B), y = hasMoney() && x.min != null ? buy(m, x.min, x.m2, dealt(x)) : null, T = x.t.slice().reverse(), last = x.l, low = x.min != null && x.tr ? x.min / x.tr - 1 : null, sim = D.sim.get(k);
-    const fact = [`${gu(x.r)} ${x.dg}`, x.y && `${x.y}년`, x.hh && `${x.hh.toLocaleString()}세대`].filter(Boolean).join(' · ');
-    return bar(x.n, star(k)) + `<div class="hero pb"><p class="k">${esc(fact)}</p>${x.as.length > 1 ? `<div class="ars" id="as">${x.as.map(([a, py]) => `<button data-k="${x.z}|${a}" class="${a === x.a ? 'on' : ''}">${size(a, py)}</button>`).join('')}</div>` : ''}<div class="hr" style="margin-top:14px"><div><p class="lab">${x.min != null ? '가장 싼 매물' : last ? '지금은 매물 없음' : '매물 없음'}${x.as.length > 1 ? '' : ` · ${size(x.a, x.as[0]?.[1])}`}</p>${x.min != null || last ? `<div class="big" style="margin-top:8px">${ek(x.min ?? last.price)}<small>억</small></div>` : ''}${x.min == null && last ? `<p class="k" style="margin-top:6px">${dot(last.date)} 최근 거래</p>` : ''}</div>${face('key', 118)}</div></div>
-<div class="sheet"><div class="grab"></div><div class="t3"><div class="tile">최근 거래<b>${last ? ek(last.price) + '억' : '–'}</b>${last ? `${dot(last.date)}${last.floor != null ? ` · ${last.floor}층` : ''}` : '거래 없음'}${x.tr != null ? `<small>석 달 가운데 ${ek(x.tr)}억</small>` : ''}</div><div class="tile">지금 호가<b>${x.min != null ? ek(x.min) + '억' : '–'}</b>매물 ${x.cnt}개${x.min != null && x.med > x.min ? `<small>가운데 ${ek(x.med)}억</small>` : ''}${x.run ? `<small>${dot(x.run).slice(3)} 직방</small>` : ''}</div><div class="tile">석 달 거래보다<b class="${cl(low)}">${low == null ? '–' : pc(low, 1) + '%'}</b>${low == null ? (x.min == null ? '매물 없음' : '석 달 거래 없음') : `${won(Math.abs(x.min - x.tr))} ${x.min >= x.tr ? '높음' : '낮음'}`}</div></div>
-${x.min == null ? '' : y ? `<h3>이 집을 사면 <small>예산 안 매물 ${n ? `${x.asks ? '' : '약 '}${n}개` : '0개'}</small></h3><p class="lim">주담대 한도 <b>${ek(y.max)}억</b>${dealt(x) == null ? '' : ` · ${x.tr != null ? '석 달 가운데' : '최근 거래'} ${ek(dealt(x))}억`}</p><button class="buy" data-t="money"><span>주담대<b>${ek(y.L)}억</b></span><span>매달<b>${Math.round(y.mo).toLocaleString()}만</b></span><span>${y.s > 0 ? '더 필요한 돈' : y.s < 0 ? '남는 돈' : '세금·중개비'}<b>${won(y.s ? Math.abs(y.s) : cost(x.min, m.first, x.m2))}</b></span></button>` : '<h3>이 집을 사면</h3><button class="btn" data-t="money" style="margin-top:0">내 돈 넣어 보기</button>'}
-<div class="hr mid" style="margin:28px 0 8px"><div><h3 style="margin:0">실거래가 추이</h3><span class="sub" id="tc"></span></div>${seg('yr', [[1, '1년'], [2, '2년']], S.yr)}</div><div class="fig" id="dc" style="height:230px"></div><div class="dcap" id="dt" hidden></div>
-${T.length ? '<h3>최근 실거래</h3>' : ''}<div>${T.slice(0, S.more ? 30 : 3).map((t) => `<div class="ln"><span class="sub">${dot(t.date)}${t.floor != null ? ` · ${t.floor}층` : ''}${t.direct ? ' <span class="tag">직거래</span>' : ''}</span><b class="j t19">${+(t.price / 10000).toFixed(2)}억</b></div>`).join('')}</div>${T.length > 3 ? `<button class="btn s" id="mr">${S.more ? '접기' : '거래 더 보기'}</button>` : ''}
-${x.list?.length ? `<h3>지금 매물 <small>${x.list.length}개</small></h3><div class="ask">${x.list.map((a) => `<span class="${B != null && a.price <= B ? 'in' : ''}"><b class="j">${+(a.price / 10000).toFixed(2)}억</b>${a.floor ? `${esc(a.floor)}${/층$/.test(a.floor) ? '' : '층'}` : ''}</span>`).join('')}</div>` : ''}
+    const k = x.k, m = S.m, B = budget(x), n = inBudget(x, B), y = hasMoney() && x.min != null ? buy(m, x.min, x.m2, dealt(x)) : null, T = x.t.slice().reverse(), last = x.l, was = !x.l && x.o, v = versus(x), sim = D.sim.get(k);
+    const fact = [`${gu(x.r)} ${x.dg}`, yr(x), x.hh && `${x.hh.toLocaleString()}세대`].filter(Boolean).join(' · ');
+    return bar(x.n, star(k)) + `<div class="hero pb"><p class="k">${esc(fact)}</p>${x.as.length > 1 ? `<div class="ars" id="as">${x.as.map(([a, py, n]) => `<button data-k="${x.z}|${a}" class="${a === x.a ? 'on' : ''}">${n ? '' : x.op ? '옛 집 ' : ''}${size(a, py)}</button>`).join('')}</div>` : ''}<div class="hr" style="margin-top:14px"><div><p class="lab">${x.min != null ? '가장 싼 매물' : last ? '지금은 매물 없음' : '매물 없음'}${x.as.length > 1 ? '' : ` · ${sz({ ...x, py: x.as[0]?.[1] })}`}</p>${x.min != null || last ? `<div class="big ${lg(x.min ?? last.price)}" style="margin-top:8px">${e2(x.min ?? last.price)}<small>억</small></div>` : ''}${x.min == null && last ? `<p class="k" style="margin-top:6px">${dot(last.date)} 최근 거래</p>` : ''}</div>${face('key', 118)}</div></div>
+<div class="sheet"><div class="grab"></div><div class="t3"><div class="tile">${was ? '옛 집 거래' : '최근 거래'}${((t) => `<b class="${t ? lg(t.price) : ''}">${t ? e2(t.price) + '억' : '–'}</b>${t ? `${dot(t.date)}${t.floor != null ? ` · ${t.floor}층` : ''}` : '거래 없음'}`)(last || was)}${x.tr != null ? `<small>석 달 가운데 ${ek(x.tr)}억</small>` : ''}</div><div class="tile">지금 호가<b class="${lg(x.min)}">${x.min != null ? e2(x.min) + '억' : '–'}</b>매물 ${x.cnt}개${x.min != null && x.med > x.min ? `<small>가운데 ${ek(x.med)}억</small>` : ''}${x.run ? `<small>${dot(x.run).slice(3)} 직방</small>` : ''}</div><div class="tile">${v ? v.k : x.tr == null && last ? '최근' : '석 달'} 거래보다<b class="${cl(v?.r)}">${v ? pc(v.r, 1) + '%' : '–'}</b>${!v ? (x.min == null ? '매물 없음' : '거래 없음') : `${won2(Math.abs(x.min - v.p))} ${x.min >= v.p ? '높음' : '낮음'}${v.d ? `<small>${dot(v.d)}</small>` : ''}`}</div></div>
+${x.min == null ? '' : y ? `<h3>이 집을 사면 <small>예산 안 매물 ${n ? `${x.asks ? '' : '약 '}${n}개` : '0개'}</small></h3><p class="lim">주담대 한도 <b>${ek(y.max)}억</b>${dealt(x) == null ? '' : ` · ${x.tr != null ? '석 달 가운데 ' + ek(x.tr) : '최근 거래 ' + e2(dealt(x))}억`}</p><button class="buy" data-t="money"><span>주담대<b>${ek(y.L)}억</b></span><span>매달<b>${Math.round(y.mo).toLocaleString()}만</b></span><span>${y.s > 0 ? '더 필요한 돈' : y.s < 0 ? '남는 돈' : '세금·중개비'}<b>${won(y.s ? Math.abs(y.s) : cost(x.min, m.first, x.m2))}</b></span></button>` : '<h3>이 집을 사면</h3><button class="btn" data-t="money" style="margin-top:0">내 돈 넣어 보기</button>'}
+<div class="hr mid" style="margin:28px 0 8px"><div><h3 style="margin:0">${x.old ? '옛 집 거래 추이' : '실거래가 추이'}</h3><span class="sub" id="tc"></span></div>${seg('yr', [[1, '1년'], [2, '2년']], S.yr)}</div><div class="fig" id="dc" style="height:230px"></div><div class="dcap" id="dt" hidden></div>
+${T.length ? `<h3>${x.old ? '옛 집 거래' : '최근 실거래'}</h3>` : ''}<div>${T.slice(0, S.more ? 30 : 3).map((t) => `<div class="ln"><span class="sub">${dot(t.date)}${t.floor != null ? ` · ${t.floor}층` : ''}${t.direct ? ' <span class="tag">직거래</span>' : ''}${t.old && !x.old ? ' <span class="tag">옛 집</span>' : ''}</span><b class="j t19">${e2(t.price)}억</b></div>`).join('')}</div>${T.length > 3 ? `<button class="btn s" id="mr">${S.more ? '접기' : '거래 더 보기'}</button>` : ''}
+${x.list?.length ? `<h3>지금 매물 <small>${x.list.length}개</small></h3><div class="ask">${x.list.map((a) => `<span class="${B != null && a.price <= B ? 'in' : ''}"><b class="j">${e2(a.price)}억</b>${a.floor ? `${esc(a.floor)}${/층$/.test(a.floor) ? '' : '층'}` : ''}</span>`).join('')}</div>` : ''}
 ${x.lat ? `<h3>위치 <small id="stn"></small></h3><div class="map xs" id="mp" role="button" tabindex="0" aria-label="지도 크게 보기" data-big></div><div class="t2" style="margin-top:10px">${[['map', '카카오맵'], ['to', '길찾기']].map(([t, l]) => `<a class="btn s" style="margin:0" target="_blank" rel="noopener" href="https://map.kakao.com/link/${t}/${encodeURIComponent(x.n)},${x.lat},${x.lng}">${l}</a>`).join('')}</div>` : ''}
-${sim?.length ? `<h3>비슷한 가격, 다른 동네</h3><div class="hs">${sim.slice(0, 8).map((q) => `<button data-x="${q.zid}|${q.area}"><b class="j">${ek(q.min)}억</b><span class="n">${esc(shortName(q.name, q.dong))}</span><span class="sub">${esc(gu(q.region || ''))} · ${size(q.area, D.X?.get(`${q.zid}|${q.area}`)?.py)}</span></button>`).join('')}</div>` : ''}</div>`;
+${sim?.length ? `<h3>비슷한 가격, 다른 동네</h3><div class="hs">${sim.slice(0, 8).map((q) => `<button data-x="${q.zid}|${q.area}"><b class="j">${e2(q.min)}억</b><span class="n">${esc(shortName(q.name, q.dong))}</span><span class="sub">${esc(gu(q.region || ''))} · ${size(q.area, D.X?.get(`${q.zid}|${q.area}`)?.py)}</span></button>`).join('')}</div>` : ''}</div>`;
   },
   go() { return bar('출퇴근으로 찾기') + (D.commute ? D.commute.view() : wait('find')); },
   money() {
@@ -350,8 +374,8 @@ async function loadDetail(k) {
   const [z, a] = k.split('|'), d = await get(`/api/watch/z${z}/detail${a ? `?area=${a}` : ''}`);
   if (!jobs.starsOk) await starsReady().then(() => { jobs.starsOk = true; });
   const asks = d.asks?.filter((q) => !odd(q.price, d.askMedian)), key = `${z}|${d.area}`;
-  const x = { k: key, z: +z, a: d.area, n: shortName(d.name, d.dong), r: d.region, dg: d.dong || '', hh: d.households, y: d.built, lat: d.lat, lng: d.lng, ...(asks ? { min: asks[0]?.price ?? null } : lowest(d.askMin, d.askMedian, d.askBins)), med: d.askMedian, cnt: asks ? asks.length : d.askCount || 0, tr: d.tradeMedian, l: d.lastTrade, m2: d.m2, tn: d.tradeCount, gap: d.gap, bins: d.askBins, asks: asks?.map((q) => q.price), list: asks, t: d.trades || [], run: d.askingRun,
-    as: d.areas.filter((q) => q.asks || q.trades || q.area === d.area).map((q) => [q.area, q.py]) };
+  const x = { k: key, z: +z, a: d.area, n: shortName(d.name, d.dong), r: d.region, dg: d.dong || '', hh: d.households, y: d.built, op: d.opens, o: d.oldTrade || null, lat: d.lat, lng: d.lng, ...(asks ? { min: asks[0]?.price ?? null } : lowest(d.askMin, d.askMedian, d.askBins)), med: d.askMedian, cnt: asks ? asks.length : d.askCount || 0, tr: d.tradeMedian, l: d.lastTrade, m2: d.m2, tn: d.tradeCount, gap: d.gap, bins: d.askBins, asks: asks?.map((q) => q.price), list: asks, t: d.trades || [], old: !!d.trades?.length && d.trades.every((t) => t.old), run: d.askingRun,
+    as: d.areas.filter((q) => q.asks || q.trades || q.area === d.area).map((q) => [q.area, q.py, q.asks]) };
   D.det.set(k, x); D.det.set(key, x);
   if (x.med != null) Promise.all([get(`/api/similar?complex=z${z}&area=${d.area}`), loadComplexes()]).then(([s]) => { D.sim.set(key, (s.items || []).map((q) => ({ ...q, min: D.X.get(`${q.zid}|${q.area}`)?.min ?? q.askMedian }))); if (S.tab === 'home' && D.det.get(S.x) === x) draw(1); }).catch(() => {});
 }
@@ -375,8 +399,9 @@ function draw(keep) {
   $('#nav').innerHTML = [['today', '오늘'], ['region', '지역'], ['star', '관심'], ['money', '내 돈']].map(([k, n]) => `<button data-t="${k}" class="${k === root ? 'on' : ''}" ${k === root ? 'aria-current="page"' : ''}>${I(k)}${n}${k === 'star' && root !== 'star' && D.chg.size && localStorage.getItem('chgSeen') !== D.chgRun ? '<i class="nd"></i>' : ''}</button>`).join('');
   $('#icon').href = 'data:image/svg+xml,' + encodeURIComponent(LOGO[mood()]);
   after[S.tab]?.();
-  const cp = $('#cmp'), on = S.tab === 'region' && S.cmp?.length; cp.hidden = !on;
-  if (!on) $('#s-region').style.paddingBottom = '';
+  const cp = $('#cmp'), on = S.tab === 'region' && S.cmp?.length, wc = S.tab === 'star' && !S.smap && S.wc?.length > 1; cp.hidden = !on && !wc;
+  for (const [t, v] of [['region', on], ['star', wc]]) if (!v) $('#s-' + t).style.paddingBottom = '';
+  if (wc) { cp.innerHTML = table(S.wc.map((k) => D.W.get(k))); $('#s-star').style.paddingBottom = cp.offsetHeight + 108 + 'px'; }
   if (on) {
     const L = S.cmp.map((k) => line(D.home.groups.find((g) => g.key === k).members)), n = Math.min(...L.filter(Boolean).map((l) => l.length));
     cp.innerHTML = `<div class="key">${S.cmp.map((k, i) => `<span><i style="background:${CMP[i]}"></i>${esc(k)}</span>`).join('')}</div><div class="fig"></div>`;
@@ -472,9 +497,9 @@ function find() {   // 단지 찾기: 모은 단지 전체에서. 역 이름이�
   pop('<input class="srch" id="q" type="search" enterkeyhint="search" autocomplete="off" placeholder="역이나 단지 이름" aria-label="단지 찾기"><div id="qr"></div><button class="btn s" data-shut>닫기</button>');
   const q = $('#q'), box = $('#qr'), api = (s) => get('/api/complex-search?v=2&' + s).catch(() => null); let t;
   const row = (c) => {   // 84㎡에 가까운, 매물 있는 평형부터. 값은 카드·단지 화면과 같은 가장 싼 값, 매물이 없으면 마지막 실거래
-    const a = c.areas.filter((x) => x.asks || x.trades).sort((x, y) => !!y.asks - !!x.asks || Math.abs(x.area - 84) - Math.abs(y.area - 84))[0], ask = a?.asks ? lowest(a.askMin, a.askMedian, a.askBins).min : null, p = ask ?? a?.lastTrade?.price;
+    const a = c.areas.filter((x) => x.asks || x.trades).sort((x, y) => !!y.asks - !!x.asks || Math.abs(x.area - 84) - Math.abs(y.area - 84))[0], ask = a?.asks ? lowest(a.askMin, a.askMedian, a.askBins).min : null, t = a?.lastTrade || a?.oldTrade, p = ask ?? t?.price;
     const k = `${Number(c.zigbang_id)}|${a?.area ?? ''}`;
-    return `<div class="ln fr"><button data-x="${k}"><span><b>${esc(shortName(c.name, c.dong))}</b><br><span class="sub">${esc(c.region)} ${esc(c.dong)}${a ? ` · ${size(a.area, a.py)}` : ''}</span></span><span class="rt"><b class="j t19">${p ? ek(p) + '억' : ''}</b>${p && ask == null ? '<br><span class="sub">실거래</span>' : ''}</span></button>${a ? star(k) : ''}</div>`;
+    return `<div class="ln fr"><button data-x="${k}"><span><b>${esc(shortName(c.name, c.dong))}</b><br><span class="sub">${esc(c.region)} ${esc(c.dong)}${a ? ` · ${sz({ op: c.opens, min: ask, a: a.area, py: a.py })}` : ''}${c.opens ? `<br>${yr({ op: c.opens })}` : ''}</span></span><span class="rt"><b class="j t19">${p ? e2(p) + '억' : ''}</b>${p && ask == null ? `<br><span class="sub">${a.lastTrade ? '실거래' : '옛 집 거래'}</span>` : ''}</span></button>${a ? star(k) : ''}</div>`;
   };
   const more = (el, n, total, load) => {   // 20곳씩 끝까지
     if (n >= total) return;
@@ -520,7 +545,7 @@ async function toggleStar(k) {
 // 뒤로 가기: 오늘 탭이 바닥(0)이고, 다른 탭 +1, 안으로 들어간 화면마다 +1, 열린 창·큰 지도 +1. 화면이 바뀐 뒤 기록 수를 여기에 맞춘다
 let hist = [], depth = history.state?.n || 0, moving = false, asked = false;
 const popOpen = () => !$('#dim').hidden, bigOpen = () => !$('#kbig').hidden;
-const want = () => ((hist[0] || S).tab !== 'today') + hist.length + popOpen() + bigOpen();
+const want = () => ((hist[0] || S).tab !== 'today') + hist.length + !!S.wc + popOpen() + bigOpen();
 function sync() {
   if (asked) return; asked = true;
   queueMicrotask(() => {
@@ -533,9 +558,10 @@ function go(t, o = {}) {
   hist.push({ tab: S.tab, g: S.g, x: S.x, prev: S.prev, all: S.all, y: $('#s-' + S.tab).scrollTop });
   Object.assign(S, o, { tab: t }); shut(); draw(); sync();
 }
-function tab(t) { hist = []; Object.assign(S, { tab: t, cmp: null }); shut(); draw(); sync(); }
+function tab(t) { hist = []; Object.assign(S, { tab: t, cmp: null, wc: null }); shut(); draw(); sync(); }
 function stepBack() {   // 한 칸 뒤로: 열린 창 → 앞 화면 → 오늘 탭
   if (bigOpen()) return kmap.closeBig(); if (popOpen()) return shut();
+  if (S.wc && S.tab === 'star') { S.wc = null; return draw(1); }
   const h = hist.pop(); if (!h) return tab('today');
   const y = h.y; Object.assign(S, h); draw(); $('#s-' + S.tab).scrollTop = y || 0;
 }
@@ -547,7 +573,7 @@ window.addEventListener('popstate', (e) => {
 const openX = (k) => go('home', { x: k, dot: null, more: false, prev: S.tab === 'home' ? S.prev : ['star', 'fit', 'go'].includes(S.tab) ? S.tab : 'region' });
 const setMoney = (o) => { Object.assign(S.m, o); saveMoney(); draw(1); };
 const PICK = {   // 고르는 단추 묶음: id → 누른 값으로 할 일
-  pk: (k) => { if (k === S.mine && k === S.pick) return pickMine(); S.pick = k; draw(1); }, vw: (k) => { Object.assign(S, { view: k, cmp: null }); draw(1); }, mt: (k) => { S.met = k; draw(1); }, sm: (k) => { S.smap = !!k; draw(1); if (k) $('#s-star').scrollTo({ top: $('.sheet h1').getBoundingClientRect().top + $('#s-star').scrollTop - 84, behavior: 'smooth' }); },
+  pk: (k) => { if (k === S.mine && k === S.pick) return pickMine(); S.pick = k; draw(1); }, vw: (k) => { Object.assign(S, { view: k, cmp: null }); draw(1); }, mt: (k) => { S.met = k; draw(1); }, sm: (k) => { Object.assign(S, { smap: !!k, wc: null }); draw(1); sync(); if (k) $('#s-star').scrollTo({ top: $('.sheet h1').getBoundingClientRect().top + $('#s-star').scrollTop - 84, behavior: 'smooth' }); },
   as: (k) => { Object.assign(S, { x: k, dot: null, more: false }); draw(1); }, yr: (k) => { Object.assign(S, { yr: +k, dot: null }); draw(1); }, fz: (k) => { Object.assign(S, { size: k, fitN: 10 }); draw(1); }, fo: (k) => { Object.assign(S, { ord: k, fitN: 10 }); fitList(); },
   fs: (k) => setMoney({ first: k === '1' }), ys: (k) => setMoney({ yrs: +k }),
 };
@@ -564,6 +590,7 @@ document.addEventListener('click', (e) => {
   if (b = q('[data-pickmine]')) { const k = b.dataset.pickmine; store.set('mine-v1', k); return loadSig(D.home.groups.find((g) => g.key === k).members).then(() => { S.mine = S.pick = k; shut(); draw(); }, () => toast('지금은 바꿀 수 없어요')); }
   if (q('[data-big]')) return bigMap();
   if (q('[data-go]')) { go('go'); if (!D.commute) import('./commute.js' + VER).then((m) => { D.commute = m.start(ctx); if (S.tab === 'go') draw(1); }); return; }
+  if (q('#wb')) { S.wc = S.wc ? null : []; draw(1); return sync(); } if (b = q('[data-w]')) { const k = b.dataset.w, i = S.wc.indexOf(k); i >= 0 ? S.wc.splice(i, 1) : S.wc.length < 4 && S.wc.push(k); return draw(1); }
   if (q('#cb')) { S.cmp = S.cmp ? null : []; return draw(1); } if (q('#mr')) { S.more = !S.more; return draw(1); } if (q('#ga')) { S.all += 40; return draw(1); } if (q('#fm')) { S.fitN += 20; return fitList(); }
   if (q('[data-fit]')) return go('fit', { fitN: 10 }); if (b = q('[data-pad]')) return pad(b.dataset.pad); if (b = q('[data-det]')) return breakdown(b.dataset.det);
   if (q('[data-install]')) { installEvt.prompt(); installEvt = null; return shut(); } if (q('#csvGo')) return uploadCsv();
@@ -578,7 +605,7 @@ document.addEventListener('focusout', (e) => { if (e.target.id === 'cpr') e.targ
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { shut(); kmap.closeBig(); } if (e.key === 'Enter' && e.target.matches?.('[data-big]')) bigMap(); });
 
 // 지도·출퇴근 조각이 쓰는 것
-const ctx = { sync, $, esc, ek, dot, gu, get, post, pop, shut, toast, store, seg, I, PUB, D, S, shortName, budget, budgetOf: (z, a) => budget(D.X?.get(`${z}|${a.area}`)), hasMoney, openX, toggleStar, loadComplexes, groupOf, minOf: (z, a) => D.X?.get(`${z}|${a.area}`)?.min ?? a.askMin, draw: () => draw(1), face };
+const ctx = { sync, $, esc, ek, e2, yr, dot, gu, get, post, pop, shut, toast, store, seg, I, PUB, D, S, shortName, budget, budgetOf: (z, a) => budget(D.X?.get(`${z}|${a.area}`)), hasMoney, openX, toggleStar, loadComplexes, groupOf, minOf: (z, a) => D.X?.get(`${z}|${a.area}`)?.min ?? a.askMin, draw: () => draw(1), face };
 kmap.start(ctx);
 
 // 공개판: 맥미니와 별을 맞춘 뒤

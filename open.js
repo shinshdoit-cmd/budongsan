@@ -96,9 +96,9 @@
 
   function row(s) {
     const c = cBy[s.zid], p = pair(s.zid, s.area) || {};
-    return { id: sid(s.zid, s.area), name: c.name, station: '', region: c.region, dong: c.dong, area: s.area, py: p.py ?? null, zid: s.zid, lat: c.lat, lng: c.lng, households: c.households, built: c.built, askTotal: c.askTotal,
+    return { id: sid(s.zid, s.area), name: c.name, station: '', region: c.region, dong: c.dong, area: s.area, py: p.py ?? null, zid: s.zid, lat: c.lat, lng: c.lng, households: c.households, built: c.built, opens: c.opens || null, askTotal: c.askTotal,
       askCount: p.askCount || 0, askMedian: p.askMedian ?? null, askMin: p.askMin ?? null, askMax: null, askBins: p.askBins || null,
-      tradeCount: p.tradeCount || 0, tradeMedian: p.tradeMedian ?? null, lastTrade: p.lastTrade || null, gap: p.gap ?? null,
+      tradeCount: p.tradeCount || 0, tradeMedian: p.tradeMedian ?? null, lastTrade: p.lastTrade || null, oldTrade: p.oldTrade || null, gap: p.gap ?? null,
       prevDate: p.prevDate || null, prevAskMedian: p.prevAskMedian ?? null, askChange: p.askChange ?? null };
   }
   function similar(zid, area) {
@@ -128,11 +128,11 @@
     if (!areas.some((a) => a.area === area)) areas.push({ area, trades: 0, asks: 0, lastTrade: null, askMedian: null, watchId: starOf(zid, area) });
     areas.sort((a, b) => a.area - b.area);
     const p = pair(zid, area) || {}, id = starOf(zid, area);
-    return J({ id, watched: id != null, zid, lat: c.lat, lng: c.lng, households: c.households, built: c.built, askTotal: c.askTotal, trades2y: c.trades2y, name: c.name, station: '', region: c.region, dong: c.dong, area,
+    return J({ id, watched: id != null, zid, lat: c.lat, lng: c.lng, households: c.households, built: c.built, opens: c.opens || null, askTotal: c.askTotal, trades2y: c.trades2y, name: c.name, station: '', region: c.region, dong: c.dong, area,
       areas, watchedAreas: areas.filter((a) => a.watchId).map((a) => a.area), budget: null, askingRun: p.askRun || S.askingRun, tradeWindow: S.tradeWindow,
       trades: (ch?.trades || []).filter((t) => t.area === area).map(({ area: _, ...t }) => t),
       asks: null, askCount: p.askCount || 0, askBins: p.askBins || null, askMin: p.askMin ?? null, askMedian: p.askMedian ?? null, askMax: null,
-      tradeMedian: p.tradeMedian ?? null, tradeCount: p.tradeCount || 0, lastTrade: p.lastTrade || null, m2: p.m2 ?? null, gap: p.gap ?? null, inBudget: null, nearby: [], disclaimer: S.disclaimer });
+      tradeMedian: p.tradeMedian ?? null, tradeCount: p.tradeCount || 0, lastTrade: p.lastTrade || null, oldTrade: p.oldTrade || null, m2: p.m2 ?? null, gap: p.gap ?? null, inBudget: null, nearby: [], disclaimer: S.disclaimer });
   }
 
   async function answer(url, opt) {
@@ -169,8 +169,8 @@
     if (p === '/api/manual-unmatched') return J([]);
     // 관심 탭 지도: 수집 중인 단지의 평형별 가장 싼 호가·실거래·★(이 기기). 공개판은 자료 없는 아파트 ★(회색 핀)은 없음
     if (p === '/api/map-complexes') return J({ canRequest: false, requests: [], complexes: S.complexes.filter((c) => c.lat).map((c) => { const zid = Number(c.zigbang_id);
-      return { zid, name: c.name, region: c.region, dong: c.dong, lat: c.lat, lng: c.lng, households: c.households, built: c.built, askTotal: c.askTotal, areas: c.areas.map((a) => { const x = pair(zid, a.area) || {};
-        return { area: a.area, py: a.py ?? null, askCount: x.askCount || 0, askMin: x.askMin ?? null, tradeMedian: x.tradeMedian ?? null, lastTrade: x.lastTrade || null, watchId: starOf(zid, a.area) }; }) }; }) });
+      return { zid, name: c.name, region: c.region, dong: c.dong, lat: c.lat, lng: c.lng, households: c.households, built: c.built, opens: c.opens || null, askTotal: c.askTotal, areas: c.areas.map((a) => { const x = pair(zid, a.area) || {};
+        return { area: a.area, py: a.py ?? null, askCount: x.askCount || 0, askMin: x.askMin ?? null, tradeMedian: x.tradeMedian ?? null, lastTrade: x.lastTrade || null, oldTrade: x.oldTrade || null, watchId: starOf(zid, a.area) }; }) }; }) });
     if (p === '/api/watch-requests') return J([]);
     if (p === '/api/compare') return J((q.get('r') || '').split(',').filter(Boolean).slice(0, 4).map((l) => S.compare[l]).filter(Boolean));
     if (p === '/api/complex-search') {
