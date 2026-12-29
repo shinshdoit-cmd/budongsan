@@ -129,7 +129,7 @@
     areas.sort((a, b) => a.area - b.area);
     const p = pair(zid, area) || {}, id = starOf(zid, area);
     return J({ id, watched: id != null, zid, lat: c.lat, lng: c.lng, households: c.households, built: c.built, opens: c.opens || null, askTotal: c.askTotal, trades2y: c.trades2y, name: c.name, station: '', region: c.region, dong: c.dong, area,
-      areas, watchedAreas: areas.filter((a) => a.watchId).map((a) => a.area), budget: null, askingRun: p.askRun || S.askingRun, tradeWindow: S.tradeWindow,
+      areas, watchedAreas: areas.filter((a) => a.watchId).map((a) => a.area), budget: null, askingRun: c.run || null, tradeWindow: S.tradeWindow,
       trades: (ch?.trades || []).filter((t) => t.area === area).map(({ area: _, ...t }) => t),
       asks: null, askCount: p.askCount || 0, askBins: p.askBins || null, askMin: p.askMin ?? null, askMedian: p.askMedian ?? null, askMax: null,
       tradeMedian: p.tradeMedian ?? null, tradeCount: p.tradeCount || 0, lastTrade: p.lastTrade || null, oldTrade: p.oldTrade || null, m2: p.m2 ?? null, gap: p.gap ?? null, inBudget: null, nearby: [], disclaimer: S.disclaimer });
