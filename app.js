@@ -56,7 +56,7 @@ function lowest(min, med, bins) {   // 낱개가 없는 곳은 5천만원 단위
 // 직접 확인해 넣은 다른 출처의 최저가(맥미니 앱만, 관심 단지만): 있으면 가장 싼 값을 그 값으로 바꾸고 직방 값은 zmin에 둔다
 let NV = {};   // 직방 단지 번호 → 네이버부동산 단지 번호(없는 단지·못 받았을 때는 네이버 검색으로)
 const nvReady = fetch('naver-ids.json' + VER, { signal: AbortSignal.timeout(5000) }).then((r) => (r.ok ? r.json() : {})).then((d) => { NV = d; }).catch(() => {});
-const loadLows = async () => { if (!PUB) D.Q = new Map(Object.entries(await get('/api/lows'))); };
+const loadLows = async () => { D.Q = new Map(Object.entries(await get('/api/lows').catch(() => ({})))); };
 const lowsReady = () => once('lows', loadLows);
 const withLow = (x) => { const q = D.Q.get(`${x.z}|${x.a}`); return q ? { ...x, zmin: x.min ?? null, min: q.price, src: q.source, at: q.date } : x; };
 const mday = (d) => dot(d).slice(3);

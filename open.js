@@ -166,6 +166,7 @@
           tradeCount: x.tradeCount, tradeMedian: x.tradeMedian, gap: x.gap }; }).sort((a, b) => (b.gap ?? -9) - (a.gap ?? -9));
       return J({ run: S.askingRun, tradeLatest: S.tradeWindow?.to || null, rows: gapRows });
     }
+    if (p === '/api/lows') return J(S.parts.lows ? await file(S.parts.lows) : {});   // 다른 출처(네이버 등) 최저가
     if (p === '/api/manual-unmatched') return J([]);
     // 관심 탭 지도: 수집 중인 단지의 평형별 가장 싼 호가·실거래·★(이 기기). 공개판은 자료 없는 아파트 ★(회색 핀)은 없음
     if (p === '/api/map-complexes') return J({ canRequest: false, requests: [], complexes: S.complexes.filter((c) => c.lat).map((c) => { const zid = Number(c.zigbang_id);
