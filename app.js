@@ -54,8 +54,8 @@ function lowest(min, med, bins) {   // 낱개가 없는 곳은 5천만원 단위
 }
 
 // 직접 확인해 넣은 다른 출처의 최저가(맥미니 앱만, 관심 단지만): 있으면 가장 싼 값을 그 값으로 바꾸고 직방 값은 zmin에 둔다
-let NV = {};   // 직방 단지 번호 → 네이버부동산 단지 번호(없는 단지·못 받았을 때는 네이버 검색으로)
-const nvReady = fetch('naver-ids.json' + VER, { signal: AbortSignal.timeout(5000) }).then((r) => (r.ok ? r.json() : {})).then((d) => { NV = d; }).catch(() => {});
+let NV = {};   // 직방 단지 번호 → [네이버부동산 단지 번호, {평형: 평형 번호들}]. scripts/naver-types.mjs(없는 단지·못 받았을 때는 네이버 검색으로)
+const nvReady = fetch('naver-types.json' + VER, { signal: AbortSignal.timeout(5000) }).then((r) => (r.ok ? r.json() : {})).then((d) => { NV = d; }).catch(() => {});
 const loadLows = async () => { D.Q = new Map(Object.entries(await get('/api/lows').catch(() => ({})))); };
 const lowsReady = () => once('lows', loadLows);
 const withLow = (x) => { const q = D.Q.get(`${x.z}|${x.a}`); return q ? { ...x, zmin: x.min ?? null, min: q.price, src: q.source, at: q.date } : x; };
@@ -266,8 +266,8 @@ const star = (k) => `<button class="star ${D.starId.has(k) ? 'on' : ''}" data-st
 const bar = (t, r = '') => `<div class="bar"><button class="ib" data-back aria-label="뒤로">${I('back')}</button><h2>${esc(t)}</h2>${r}</div>`;
 const brand = () => { const m = mood(); return `<div class="bar"><span class="logo" role="img" aria-label="${{ base: '집값 그대로', up: '집값 오르는 중', down: '집값 내리는 중' }[m]}">${LOGO[m]}</span><span class="w">집사고 싶다</span><span class="sp"></span><button class="ib" data-find aria-label="단지 찾기">${I('find')}</button><button class="ib" data-info aria-label="안내">${I('info')}</button></div>`; };
 const xOf = (k) => D.W.get(k) || D.X?.get(k);
-// 네이버부동산 그 단지의 실거래가를 새 창으로 여는 링크일 뿐, 값을 읽어 오지 않는다. 단지 번호(scripts/naver-ids.mjs)가 없으면 네이버 검색
-const naver = (x, t, c) => { const no = NV[x.z]; return `<a class="${c}" target="_blank" rel="noopener noreferrer" href="${no ? `https://fin.land.naver.com/complexes/${no}?tab=transaction&amp;transactionTradeType=A1` : `https://search.naver.com/search.naver?query=${encodeURIComponent([x.n.startsWith(x.dg) ? '' : x.dg, x.n, '매매'].filter(Boolean).join(' '))}`}">${no ? t : '네이버 검색'}</a>`; };
+// 네이버부동산에서 그 단지·그 평형의 매매 매물을 싼 순으로 여는 새 창 링크일 뿐, 값을 읽어 오지 않는다. 단지 번호가 없으면 네이버 검색
+const naver = (x, t, c) => { const [no, ty] = NV[x.z] || []; return `<a class="${c}" target="_blank" rel="noopener noreferrer" href="${no ? `https://fin.land.naver.com/complexes/${no}?tab=article&amp;articleTradeTypes=A1&amp;articleSortingType=PRICE_ASC${ty?.[x.a] ? `&amp;articlePyeongTypeNumbers=${ty[x.a]}` : ''}` : `https://search.naver.com/search.naver?query=${encodeURIComponent([x.n.startsWith(x.dg) ? '' : x.dg, x.n, '매매'].filter(Boolean).join(' '))}`}">${no ? t : '네이버 검색'}</a>`; };
 const card = (k, nv) => {
   const x = xOf(k), c = D.starId.has(k) && D.chg.get(k);
   return `<div class="cc ${nv === true ? 'nv' : ''}"><button class="sq ${x.min == null ? 'o' : ''}" data-x="${k}" aria-label="${esc(x.n)} 열기">${x.min == null ? '<span>매물<br>없음</span>' : `<span>가장 싼</span><b class="${lg(x.min)}">${e2(x.min)}<small>억</small></b>`}</button><button data-x="${k}"><span class="n">${esc(x.n)}</span><span class="sub">${esc(gu(x.r))} · ${sz(x)}</span>${from(x) ? `<br><span class="sub">호가 <b class="ink">${from(x)}</b></span>` : ''}<br><span class="sub">${lately(x)}</span>${x.op ? `<br><span class="sub">${yr(x)}</span>` : ''}${c ? `<br><span class="tag">${esc(c)}</span>` : ''}</button>${star(k)}${nv === true ? naver(x, '네이버', 'nb') : ''}</div>`;
@@ -370,7 +370,7 @@ ${x.min == null ? '' : y ? `<h3>이 집을 사면 <small>예산 안 매물 ${n ?
 <div class="hr mid" style="margin:28px 0 8px"><div><h3 style="margin:0">${x.old ? '옛 집 거래 추이' : '실거래가 추이'}</h3><span class="sub" id="tc"></span></div>${seg('yr', [[1, '1년'], [2, '2년']], S.yr)}</div><div class="fig" id="dc" style="height:230px"></div><div class="dcap" id="dt" hidden></div>
 ${T.length ? `<h3>${x.old ? '옛 집 거래' : '최근 실거래'}</h3>` : ''}<div>${T.slice(0, S.more ? 30 : 3).map((t) => `<div class="ln"><span class="sub">${dot(t.date)}${t.floor != null ? ` · ${t.floor}층` : ''}${t.direct ? ' <span class="tag">직거래</span>' : ''}${t.old && !x.old ? ' <span class="tag">옛 집</span>' : ''}</span><b class="j t19">${e2(t.price)}억</b></div>`).join('')}</div>${T.length > 3 ? `<button class="btn s" id="mr">${S.more ? '접기' : '거래 더 보기'}</button>` : ''}
 ${x.list?.length ? `<h3>지금 매물 <small>${x.src ? '직방 ' : ''}${x.list.length}개</small></h3><div class="ask">${x.list.map((a) => `<span class="${B != null && a.price <= B ? 'in' : ''}"><b class="j">${e2(a.price)}억</b>${a.floor ? `${esc(a.floor)}${/층$/.test(a.floor) ? '' : '층'}` : ''}</span>`).join('')}</div>` : ''}
-${x.lat ? `<h3>위치 <small id="stn"></small></h3><div class="map xs" id="mp" role="button" tabindex="0" aria-label="지도 크게 보기" data-big></div><div class="t3 go" style="margin-top:10px">${[['map', '카카오맵'], ['to', '길찾기']].map(([t, l]) => `<a class="btn s" style="margin:0" target="_blank" rel="noopener" href="https://map.kakao.com/link/${t}/${encodeURIComponent(x.n)},${x.lat},${x.lng}">${l}</a>`).join('')}${naver(x, '네이버 실거래가', 'btn s')}</div>` : naver(x, '네이버 실거래가', 'btn s')}
+${x.lat ? `<h3>위치 <small id="stn"></small></h3><div class="map xs" id="mp" role="button" tabindex="0" aria-label="지도 크게 보기" data-big></div><div class="t3 go" style="margin-top:10px">${[['map', '카카오맵'], ['to', '길찾기']].map(([t, l]) => `<a class="btn s" style="margin:0" target="_blank" rel="noopener" href="https://map.kakao.com/link/${t}/${encodeURIComponent(x.n)},${x.lat},${x.lng}">${l}</a>`).join('')}${naver(x, '네이버 매물', 'btn s')}</div>` : naver(x, '네이버 매물', 'btn s')}
 ${sim?.length ? `<h3>비슷한 가격, 다른 동네</h3><div class="hs">${sim.slice(0, 8).map((q) => `<button data-x="${q.zid}|${q.area}"><b class="j">${e2(q.min)}억</b><span class="n">${esc(shortName(q.name, q.dong))}</span><span class="sub">${esc(gu(q.region || ''))} · ${size(q.area, D.X?.get(`${q.zid}|${q.area}`)?.py)}</span></button>`).join('')}</div>` : ''}</div>`;
   },
   go() { return bar('출퇴근으로 찾기') + (D.commute ? D.commute.view() : wait('find')); },
