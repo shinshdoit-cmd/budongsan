@@ -56,6 +56,9 @@ function lowest(min, med, bins) {   // 낱개가 없는 곳은 5천만원 단위
 // 직접 확인해 넣은 다른 출처의 최저가(맥미니 앱만, 관심 단지만): 있으면 가장 싼 값을 그 값으로 바꾸고 직방 값은 zmin에 둔다
 let NV = {};   // 직방 단지 번호 → [네이버부동산 단지 번호, {평형: 평형 번호들}]. scripts/naver-types.mjs(없는 단지·못 받았을 때는 네이버 검색으로)
 const nvReady = fetch('naver-types.json' + VER, { signal: AbortSignal.timeout(5000) }).then((r) => (r.ok ? r.json() : {})).then((d) => { NV = d; }).catch(() => {});
+D.old = new Map();   // 직방 단지 번호 → 2년보다 앞선 실거래 { 평형: [[yymmdd, 층, 만원, 1=옛 집]] }. 5년·10년을 볼 때만 받는다
+const loadOld = (z) => once('old' + z, async () => { const d = await get(PUB ? `h/${z}.json` : `/api/watch/z${z}/old`), day = (n) => { const s = String(n).padStart(6, '0'); return `20${s.slice(0, 2)}-${s.slice(2, 4)}-${s.slice(4)}`; };
+  D.old.set(z, Object.fromEntries(Object.entries(d).map(([a, L]) => [a, L.map(([n, floor, price, old]) => ({ date: day(n), floor, price, old }))]))); });
 const loadLows = async () => { D.Q = new Map(Object.entries(await get('/api/lows').catch(() => ({})))); };
 const lowsReady = () => once('lows', loadLows);
 const withLow = (x) => { const q = D.Q.get(`${x.z}|${x.a}`); return q ? { ...x, zmin: x.min ?? null, min: q.price, src: q.source, at: q.date } : x; };
@@ -231,20 +234,28 @@ function heroLine() {
 // 단지 화면: 실거래 점 + 달마다 가운데 값 선 + 오른쪽에 지금 호가(최저 기준, 가운데 값은 작게)
 function dots(x) {
   const el = $('#dc'); if (!el) return;
-  const W = el.clientWidth, Ht = 230, ask = x.min != null, med = x.src || x.med == null ? x.min : x.med, R = ask ? 70 : 16, end = Date.parse(x.run || kst()), x0 = end - S.yr * 365.25 * 864e5, near = 92 * 864e5;
-  const T = x.t.filter((t) => !t.direct && (!t.old || x.old)).map((t) => ({ at: Date.parse(t.date), ...t })).filter((t) => t.at >= x0), all = [...T.map((t) => t.price), ...(ask ? [x.min, med] : [])];
+  const W = el.clientWidth, Ht = 230, ask = x.min != null, med = x.src || x.med == null ? x.min : x.med, R = ask ? 70 : 16, end = Date.parse(x.run || kst()), from = end - S.yr * 365.25 * 864e5, near = 92 * 864e5, long = S.yr > 2;
+  if (long && !D.old.has(x.z)) {   // 옛 거래를 받은 뒤 그린다. 못 받으면 2년으로
+    loadOld(x.z).then(() => { if (D.det.get(S.x) === x) dots(x); }, () => { if (D.det.get(S.x) === x && S.yr > 2) { S.yr = 2; draw(1); toast('지금은 불러올 수 없어요'); } }); return;
+  }
+  const T = [...(long && D.old.get(x.z)[x.a] || []), ...x.t].filter((t) => !t.direct && (!t.old || x.old)).map((t) => ({ at: Date.parse(t.date), ...t })).filter((t) => t.at >= from), all = [...T.map((t) => t.price), ...(ask ? [x.min, med] : [])];
   if (!all.length) { el.innerHTML = '<p class="empty">이 기간에는 거래가 없어요</p>'; $('#tc').textContent = ''; $('#dt').hidden = true; return; }
+  const x0 = long && T.length ? Math.max(from, Math.min(...T.map((t) => t.at))) : from;   // 5년·10년: 자료가 짧으면 첫 거래부터
   const lo = Math.min(...all), hi = Math.max(...all), st = [5e3, 1e4, 2e4, 5e4, 1e5].find((s) => (hi - lo) / s <= 4) || 2e5, a = Math.floor(lo / st) * st, b = Math.max(a + st, Math.ceil(hi / st) * st);
   const X = (t) => 42 + (Math.min(t, end) - x0) / (end - x0) * (W - 42 - R), pad = ask ? 24 : 12, Y = (v) => pad + (b - v) / (b - a) * (Ht - (ask ? 46 : 30) - pad);
   const months = Object.values(T.reduce((o, t) => ((o[t.date.slice(0, 7)] ||= []).push(t), o), {})).map((q) => [mid(q.map((t) => t.at)), mid(q.map((t) => t.price))]).sort((p, q) => p[0] - q[0]);
-  const A = T.filter((t) => t.at < x0 + near).map((t) => t.price), Z = T.filter((t) => t.at > end - near).map((t) => t.price), ch = A.length > 1 && Z.length > 1 ? mid(Z) / mid(A) - 1 : null;   // 처음 석 달과 마지막 석 달의 가운데 값
+  const A = T.filter((t) => t.at < from + near).map((t) => t.price), Z = T.filter((t) => t.at > end - near).map((t) => t.price), ch = A.length > 1 && Z.length > 1 ? mid(Z) / mid(A) - 1 : null;   // 처음 석 달과 마지막 석 달의 가운데 값
   $('#tc').innerHTML = ch == null ? '' : `${S.yr}년 새 <b class="j ${cl(ch)}">${pc(ch, 1)}%</b>`;
   let g = ''; for (let v = a; v <= b; v += st) g += `<line x1="42" x2="${W}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--line)"/><text x="0" y="${Y(v) + 4}">${v / 1e4}억</text>`;
   const newest = T.reduce((m, t, i) => (m < 0 || t.at > T[m].at ? i : m), -1), t = T[S.dot] || T[newest];
-  g += T.map((q) => `<circle cx="${X(q.at)}" cy="${Y(q.price)}" r="4.5" fill="var(--link)" opacity=".38" stroke="var(--bg)"/>`).join('');
-  if (months.length > 1) g += `<path d="M${months.map((p) => X(p[0]).toFixed(1) + ' ' + Y(p[1]).toFixed(1)).join('L')}" fill="none" stroke="var(--link)" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>`;
+  g += T.map((q) => `<circle cx="${X(q.at)}" cy="${Y(q.price)}" ${long ? 'r="2.2" fill="var(--link)" opacity=".22"' : 'r="4.5" fill="var(--link)" opacity=".38" stroke="var(--bg)"'}/>`).join('');
+  if (months.length > 1) g += `<path d="${months.map((p, i) => { const q = X(p[0]).toFixed(1) + ' ' + Y(p[1]).toFixed(1); return !i ? 'M' + q : long && p[0] - months[i - 1][0] > 183 * 864e5 ? `M${q}L${q}` : 'L' + q; }).join('')}" fill="none" stroke="var(--link)" stroke-width="${long ? 3 : 4.5}" stroke-linecap="round" stroke-linejoin="round"/>`;
   if (t) g += `<circle cx="${X(t.at)}" cy="${Y(t.price)}" r="8" fill="var(--pop)" stroke="#141414" stroke-width="3"/>`;
-  g += `<text x="42" y="${Ht - 3}">${dot(new Date(x0).toISOString()).slice(0, 5)}</text>`;
+  if (long) {   // 해가 바뀌는 자리마다 연도(좁으면 건너뛰며)
+    const Y0 = new Date(x0).getUTCFullYear() + 1, Y1 = new Date(end).getUTCFullYear(), yx = (y) => X(Date.UTC(y, 0, 1)), k = Math.ceil(34 / ((yx(Y1 + 1) - yx(Y0)) / (Y1 + 1 - Y0)));
+    for (let y = Y1; y >= Y0; y--) if (yx(y) >= 42) g += `<line x1="${yx(y)}" x2="${yx(y)}" y1="${Ht - 21}" y2="${Ht - 16}" stroke="var(--sub)"/>` + ((Y1 - y) % k || yx(y) > W - 14 ? '' : `<text x="${yx(y)}" y="${Ht - 3}" text-anchor="middle">${y}</text>`);
+    if (Y0 > Y1) g += `<text x="42" y="${Ht - 3}">${dot(new Date(x0).toISOString()).slice(0, 5)}</text>`;
+  } else g += `<text x="42" y="${Ht - 3}">${dot(new Date(x0).toISOString()).slice(0, 5)}</text>`;
   if (ask) {
     const low = Y(x.min), top = Math.min(Y(med), low - 8), last = months.at(-1);
     if (last) g += `<line x1="${X(last[0])}" y1="${Y(last[1])}" x2="${W - 54}" y2="${low}" stroke="var(--ask)" stroke-width="3" stroke-dasharray="2 7" stroke-linecap="round"/>`;
@@ -367,7 +378,7 @@ ${S.smap ? '<div id="wm"></div>' : `<div class="hr mid" style="margin-top:14px">
     return bar(x.n, star(k)) + `<div class="hero pb"><p class="k">${esc(fact)}</p>${x.as.length > 1 ? `<div class="ars" id="as">${x.as.map(([a, py, n]) => `<button data-k="${x.z}|${a}" class="${a === x.a ? 'on' : ''}">${n ? '' : x.op ? '옛 집 ' : ''}${size(a, py)}</button>`).join('')}</div>` : ''}<div class="hr" style="margin-top:14px"><div><p class="lab">${x.min != null ? '가장 싼 매물' : last ? '지금은 매물 없음' : '매물 없음'}${x.as.length > 1 ? '' : ` · ${sz({ ...x, py: x.as[0]?.[1] })}`}</p>${x.min != null || last ? `<div class="big ${lg(x.min ?? last.price)}" style="margin-top:8px">${e2(x.min ?? last.price)}<small>억</small></div>` : ''}${x.min == null && last ? `<p class="k" style="margin-top:6px">${dot(last.date)} 최근 거래</p>` : from(x) ? `<p class="k" style="margin-top:6px">${from(x)}</p>` : ''}</div>${face('key', 118)}</div></div>
 <div class="sheet"><div class="grab"></div><div class="t3"><div class="tile">${was ? '옛 집 거래' : '최근 거래'}${((t) => `<b class="${t ? lg(t.price) : ''}">${t ? e2(t.price) + '억' : '–'}</b>${t ? `${dot(t.date)}${t.floor != null ? ` · ${t.floor}층` : ''}` : '거래 없음'}`)(last || was)}${x.tr != null ? `<small>석 달 가운데 ${ek(x.tr)}억</small>` : ''}</div><div class="tile">지금 호가<b class="${lg(x.min)}">${x.min != null ? e2(x.min) + '억' : '–'}</b>${x.src ? `${from(x)}<small>직방 ${x.zmin != null ? `${e2(x.zmin)}억 · ${x.cnt}개` : '매물 없음'}${x.run ? ` · ${mday(x.run)}` : ''}</small>` : `매물 ${x.cnt}개${x.min != null && x.med > x.min ? `<small>가운데 ${ek(x.med)}억</small>` : ''}${x.run ? `<small>${mday(x.run)} 직방</small>` : ''}`}</div><div class="tile">${v ? v.k : x.tr == null && last ? '최근' : '석 달'} 거래보다<b class="${cl(v?.r)}">${v ? pc(v.r, 1) + '%' : '–'}</b>${!v ? (x.min == null ? '매물 없음' : '거래 없음') : `${won2(Math.abs(x.min - v.p))} ${x.min >= v.p ? '높음' : '낮음'}${v.d ? `<small>${dot(v.d)}</small>` : ''}`}</div></div>
 ${x.min == null ? '' : y ? `<h3>이 집을 사면 <small>예산 안 매물 ${n ? `${x.asks ? '' : '약 '}${n}개` : '0개'}</small></h3><p class="lim">주담대 한도 <b>${ek(y.max)}억</b>${dealt(x) == null ? '' : ` · ${x.tr != null ? '석 달 가운데 ' + ek(x.tr) : '최근 거래 ' + e2(dealt(x))}억`}</p><button class="buy" data-t="money"><span>주담대<b>${ek(y.L)}억</b></span><span>매달<b>${Math.round(y.mo).toLocaleString()}만</b></span><span>${y.s > 0 ? '더 필요한 돈' : y.s < 0 ? '남는 돈' : '세금·중개비'}<b>${won(y.s ? Math.abs(y.s) : cost(x.min, m.first, x.m2))}</b></span></button>` : '<h3>이 집을 사면</h3><button class="btn" data-t="money" style="margin-top:0">내 돈 넣어 보기</button>'}
-<div class="hr mid" style="margin:28px 0 8px"><div><h3 style="margin:0">${x.old ? '옛 집 거래 추이' : '실거래가 추이'}</h3><span class="sub" id="tc"></span></div>${seg('yr', [[1, '1년'], [2, '2년']], S.yr)}</div><div class="fig" id="dc" style="height:230px"></div><div class="dcap" id="dt" hidden></div>
+<div class="hr mid" style="margin:28px 0 8px"><div><h3 style="margin:0">${x.old ? '옛 집 거래 추이' : '실거래가 추이'}</h3><span class="sub" id="tc"></span></div>${seg('yr', [[1, '1년'], [2, '2년'], [5, '5년'], [10, '10년']], S.yr)}</div><div class="fig" id="dc" style="height:230px"></div><div class="dcap" id="dt" hidden></div>
 ${T.length ? `<h3>${x.old ? '옛 집 거래' : '최근 실거래'}</h3>` : ''}<div>${T.slice(0, S.more ? 30 : 3).map((t) => `<div class="ln"><span class="sub">${dot(t.date)}${t.floor != null ? ` · ${t.floor}층` : ''}${t.direct ? ' <span class="tag">직거래</span>' : ''}${t.old && !x.old ? ' <span class="tag">옛 집</span>' : ''}</span><b class="j t19">${e2(t.price)}억</b></div>`).join('')}</div>${T.length > 3 ? `<button class="btn s" id="mr">${S.more ? '접기' : '거래 더 보기'}</button>` : ''}
 ${x.list?.length ? `<h3>지금 매물 <small>${x.src ? '직방 ' : ''}${x.list.length}개</small></h3><div class="ask">${x.list.map((a) => `<span class="${B != null && a.price <= B ? 'in' : ''}"><b class="j">${e2(a.price)}억</b>${a.floor ? `${esc(a.floor)}${/층$/.test(a.floor) ? '' : '층'}` : ''}</span>`).join('')}</div>` : ''}
 ${x.lat ? `<h3>위치 <small id="stn"></small></h3><div class="map xs" id="mp" role="button" tabindex="0" aria-label="지도 크게 보기" data-big></div><div class="t3 go" style="margin-top:10px">${[['map', '카카오맵'], ['to', '길찾기']].map(([t, l]) => `<a class="btn s" style="margin:0" target="_blank" rel="noopener" href="https://map.kakao.com/link/${t}/${encodeURIComponent(x.n)},${x.lat},${x.lng}">${l}</a>`).join('')}${naver(x, '네이버 매물', 'btn s')}</div>` : naver(x, '네이버 매물', 'btn s')}
@@ -595,7 +606,11 @@ const openX = (k) => go('home', { x: k, dot: null, more: false, prev: S.tab === 
 const setMoney = (o) => { Object.assign(S.m, o); saveMoney(); draw(1); };
 const PICK = {   // 고르는 단추 묶음: id → 누른 값으로 할 일
   pk: (k) => { if (k === S.mine && k === S.pick) return pickMine(); S.pick = k; draw(1); }, vw: (k) => { Object.assign(S, { view: k, cmp: null }); draw(1); }, mt: (k) => { S.met = k; draw(1); }, sm: (k) => { Object.assign(S, { smap: !!k, wc: null }); draw(1); sync(); if (k) $('#s-star').scrollTo({ top: $('.sheet h1').getBoundingClientRect().top + $('#s-star').scrollTop - 84, behavior: 'smooth' }); },
-  as: (k) => { Object.assign(S, { x: k, dot: null, more: false }); draw(1); }, yr: (k) => { Object.assign(S, { yr: +k, dot: null }); draw(1); }, fz: (k) => { Object.assign(S, { size: k, fitN: 10 }); draw(1); }, fo: (k) => { Object.assign(S, { ord: k, fitN: 10 }); fitList(); },
+  as: (k) => { Object.assign(S, { x: k, dot: null, more: false }); draw(1); }, yr: async (k) => {   // 5년·10년은 옛 거래를 다 받은 뒤에 바꾼다(받는 동안 지금 그래프 그대로)
+    const at = S.x, x = D.det.get(at), on = (v) => document.querySelectorAll('#yr button').forEach((b) => b.classList.toggle('on', b.dataset.k === String(v))); S.yq = k; on(k);
+    if (+k > 2 && x && !D.old.has(x.z)) { try { await loadOld(x.z); } catch { if (S.yq === k && S.x === at) { on(S.yr); toast('지금은 불러올 수 없어요'); } return; } if (S.yq !== k || S.x !== at) return; }
+    Object.assign(S, { yr: +k, dot: null }); draw(1);
+  }, fz: (k) => { Object.assign(S, { size: k, fitN: 10 }); draw(1); }, fo: (k) => { Object.assign(S, { ord: k, fitN: 10 }); fitList(); },
   fs: (k) => setMoney({ first: k === '1' }), ys: (k) => setMoney({ yrs: +k }),
 };
 document.addEventListener('click', (e) => {
