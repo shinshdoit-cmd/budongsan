@@ -548,6 +548,12 @@ async function uploadCsv() {
 // 널리 쓰는 줄임말 → 모은 단지의 이름. 이름에 그대로 든 말(헬리오, 원베일리)은 없어도 찾힌다
 const NICK = { __proto__: null, 올파포: ['올림픽파크포레온'], 마래푸: ['마포래미안푸르지오'], 래대팰: ['래미안대치팰리스'], 아리팍: ['아크로리버파크'], 마프자: ['마포프레스티지자이'], 디퍼아: ['디에이치퍼스티어아이파크'], 엘리트: ['잠실엘스', '리센츠', '트리지움'] };
 const names = (v) => NICK[v.replace(/\s/g, '').replace(/^잠실(?=엘리트$)/, '')] || [v.split(/\s+/).map((w) => NICK[w]?.[0] ?? w).join(' ')];
+// 붙여 쓴 '수지현대' → '수지 현대': 앞이 모은 단지의 구·동 이름이면 띄운다(가장 긴 이름). 아니면 null
+const apart = (v, L) => {
+  if (/\s/.test(v)) return null;
+  const P = new Set(L.flatMap((c) => [...(c.region || '').split(' '), c.dong || ''].flatMap((w) => [w, w.replace(/[구동시]$/, '')])).filter((w) => w.length > 1 && v.startsWith(w) && v.length - w.length > 1)), p = [...P].sort((a, b) => b.length - a.length)[0];
+  return p ? `${p} ${v.slice(p.length)}` : null;
+};
 // 찾기에서 끝에 붙인 숫자에 맞는 평형: 전용㎡ 이름, 1㎡ 차이(85 → 84), 그다음 평. '평'을 붙이면 평으로만. 없으면 undefined
 function sized(A, { n, py }) {
   const hit = (f) => A.filter(f).sort((p, q) => !!q.asks - !!p.asks || Math.abs(p.area - n) - Math.abs(q.area - n))[0];
@@ -579,7 +585,13 @@ function find() {   // 단지 찾기: 모은 단지 전체에서. 역 이름이�
     const pick = (s) => async (n) => { const L = names(s), R = await Promise.all(L.map((q) => api(`from=${n}&q=${encodeURIComponent(q)}`))); return L.length < 2 ? R[0] : R.every(Boolean) ? { found: R.flatMap((r) => r.found), pending: [], total: R.reduce((t, r) => t + r.found.length, 0) } : null; };
     let by = pick(v), want = null;
     const first = async () => { const r = await by(0); if (!r || r.found.length || r.pending?.length || !base) return r; by = pick(base); want = { n: +num[2], py: num[3] === '평' }; return by(0); };
-    const named = first(), st = near(v).then(async (s) => s || (await named, want && near(base))).catch(() => null);
+    const spaced = async () => {   // 그래도 없으면 지역 이름을 띄어서
+      const r = await first(); if (!r || r.found.length || r.pending?.length) return r;
+      await loadComplexes(); const L = [...D.Z.values()], a = apart(v, L), b = base && apart(base, L); if (!a && !b) return r;
+      if (a) { by = pick(a); want = null; const x = await by(0); if (!x || x.found.length || !b) return x; }
+      by = pick(b); want = { n: +num[2], py: num[3] === '평' }; return by(0);
+    };
+    const named = spaced(), st = near(v).then(async (s) => s || (await named, want && near(base))).catch(() => null);
     const draw = (r, s) => {
       box.innerHTML = '';
       const part = (h, x, total, load) => { const el = document.createElement('div'); el.innerHTML = h + x.found.map((c) => row(c, want)).join(''); box.append(el); more(el, x.found.length, total, load, want); };
@@ -675,7 +687,7 @@ document.addEventListener('focusout', (e) => { if (e.target.id === 'cpr') e.targ
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { shut(); kmap.closeBig(); } if (e.key === 'Enter' && e.target.matches?.('[data-big]')) bigMap(); });
 
 // 지도·출퇴근 조각이 쓰는 것
-const ctx = { sync, $, esc, ek, e2, yr, dot, names, gu, get, post, pop, shut, toast, store, seg, I, PUB, D, S, shortName, budget, budgetOf: (z, a) => budget(D.X?.get(`${z}|${a.area}`)), hasMoney, openX, toggleStar, loadComplexes, groupOf, minOf: (z, a) => D.X?.get(`${z}|${a.area}`)?.min ?? a.askMin, mday, lowOf: (z, a) => D.X?.get(`${z}|${a.area}`) || {}, draw: () => draw(1), face };
+const ctx = { sync, $, esc, ek, e2, yr, dot, names, apart, gu, get, post, pop, shut, toast, store, seg, I, PUB, D, S, shortName, budget, budgetOf: (z, a) => budget(D.X?.get(`${z}|${a.area}`)), hasMoney, openX, toggleStar, loadComplexes, groupOf, minOf: (z, a) => D.X?.get(`${z}|${a.area}`)?.min ?? a.askMin, mday, lowOf: (z, a) => D.X?.get(`${z}|${a.area}`) || {}, draw: () => draw(1), face };
 kmap.start(ctx);
 
 // 공개판: 맥미니와 별을 맞춘 뒤

@@ -209,7 +209,9 @@ async function suggest() {
   const q = w$('input').value.trim(), box = w$('.kr'), recent = C.store.get('wmRecent-v1', []);
   const show = (items) => { box.innerHTML = items.map((x) => `<button><b>${C.esc(x.name)}</b><span class="sub">${C.esc(x.sub || '')}</span></button>`).join('') || (q ? '<p class="sub pad">찾는 역이나 단지가 없어요.</p>' : ''); box.hidden = !box.innerHTML; box.querySelectorAll('button').forEach((b, i) => { b.onclick = () => jump(items[i]); }); };
   if (!q) return show(recent); if (!W.map) return;
-  const n = norm(q), cs = n ? W.data.complexes.filter((c) => C.names(q).some((s) => norm(c.name).includes(norm(s)))).slice(0, 6).map((c) => ({ t: 'c', name: C.shortName(c.name, c.dong), sub: `${C.gu(c.region)} ${c.dong}`, zid: c.zid, lat: c.lat, lng: c.lng })) : [];
+  // 이름이 똑같은 곳, 이름에 든 곳, 그다음 띄어 쓴 말이 이름·동·구에 모두 든 곳(풍덕천동 현대)
+  const rank = (L) => { const S = L.map((s) => [norm(s), s.split(/\s+/).map(norm).filter(Boolean)]).filter((x) => x[0]), at = (c) => { const n = norm(c.name), all = norm(c.name + c.dong + c.region); return Math.min(9, ...S.map(([s, ws]) => (n === s ? 0 : n.includes(s) ? 1 : ws.every((w) => all.includes(w)) ? 2 : 9))); }; return W.data.complexes.map((c) => [at(c), c]).filter((x) => x[0] < 9).sort((x, y) => x[0] - y[0]).map((x) => x[1]); };
+  const hit = rank(C.names(q)), sp = hit.length ? null : C.apart(q, W.data.complexes), cs = (sp ? rank([sp]) : hit).slice(0, 6).map((c) => ({ t: 'c', name: C.shortName(c.name, c.dong), sub: `${C.gu(c.region)} ${c.dong}`, zid: c.zid, lat: c.lat, lng: c.lng }));
   const [r] = await search('keywordSearch', q.endsWith('역') ? q : q + '역', { category_group_code: 'SW8', size: 10 }); if (w$('input').value.trim() !== q) return;
   show([...r.slice(0, 5).map((p) => ({ t: 's', name: p.place_name, sub: (p.road_address_name || p.address_name || '').split(' ').slice(0, 3).join(' '), lat: +p.y, lng: +p.x })), ...cs]);
 }
