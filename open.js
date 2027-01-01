@@ -12,11 +12,11 @@
   let S = null, cBy = {}, gapRows = null;
   const chunks = {}, partP = {}, fileP = {};
   // 조각 파일(2026-12-10): 단지·평형 요약(pairs), 비교 그래프, 지역 신호, 그 밖의 표는 필요할 때 받는다
-  const file = (f) => (fileP[f] ||= realFetch(f, { cache: 'no-cache' }).then((r) => { if (!r.ok) throw new Error(f); return r.json(); }));
-  const needPairs = () => (partP.pairs ||= file(S.parts.pairs).then((d) => { S.complexes = d.complexes; S.pairs = d.pairs; S.pending = d.pending; cBy = Object.fromEntries(S.complexes.map((c) => [Number(c.zigbang_id), c])); }));
+  const file = (f) => (fileP[f] ||= realFetch(f, { cache: 'no-cache' }).then((r) => { if (!r.ok) throw new Error(f); return r.json(); }).catch((e) => { delete fileP[f]; throw e; }));   // 못 받은 것은 기억하지 않는다(다시 불러오기가 되게)
+  const needPairs = () => (partP.pairs ||= file(S.parts.pairs).then((d) => { S.complexes = d.complexes; S.pairs = d.pairs; S.pending = d.pending; cBy = Object.fromEntries(S.complexes.map((c) => [Number(c.zigbang_id), c])); }).catch((e) => { delete partP.pairs; throw e; }));
   const rawStars = () => { try { return JSON.parse(localStorage.getItem(STAR) || '[]'); } catch { return []; } };
   const PAIR_API = /^\/api\/(watch|weekly-summary|changes|gap|map-complexes|complex-search|similar)/;
-  const chunk = (zid) => (chunks[zid] ||= realFetch(`c/${zid}.json`, { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : null)).catch(() => null));
+  const chunk = (zid) => (chunks[zid] ||= realFetch(`c/${zid}.json`, { cache: 'no-cache' }).then((r) => { if (!r.ok && r.status !== 404) throw new Error('단지 자료'); return r.ok ? r.json() : null; }).catch((e) => { delete chunks[zid]; throw e; }));   // 못 받았는데 '거래 없음'으로 보이지 않게
 
   // 평형 이름은 전용면적의 소수점 아래를 버린 값(src/area.js). 예전 이름(반올림)으로 저장된 별은 그 이름의 집이 가장 많은 평형으로 잇는다
   // o: 그 평형의 집들이 예전에 불리던 이름과 수(지금 이름과 같기만 하면 생략). 새로 누른 별(x)은 지금 이름 그대로

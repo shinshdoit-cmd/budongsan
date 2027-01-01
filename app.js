@@ -186,6 +186,7 @@ function versus(x) {
   const b = x.tr != null ? { p: x.tr, k: '석 달' } : x.l ? { p: x.l.price, k: '최근', d: x.l.date } : null;
   return x.min == null || !b ? null : { ...b, r: x.min / b.p - 1 };
 }
+const unseen = (x) => x.min == null && !!x.run && x.run < kst(Date.now() - 10 * 864e5);   // 열흘 넘게 다시 못 본 단지: 없다고 말하지 않는다
 const lately = (x) => { const t = x.l || x.o; return `${x.l || !x.o ? '최근 거래' : '옛 집 거래'} <b class="ink">${t ? e2(t.price) + '억' : '없음'}</b>${t ? ` · ${t.date >= kst(Date.now() - 300 * 864e5) ? dot(t.date).slice(3) : dot(t.date)}` : ''}`; };
 const budget = (x) => (hasMoney() ? afford(S.m, dealt(x)).p : D.settings ? Math.max(D.settings.cash2027 || 0, D.settings.cash2028 || 0) || null : null);   // 맥미니: 내 돈을 안 넣었으면 서버에 저장된 예산
 function inBudget(x, B) {   // 예산 안 매물 수(공개판은 5천만원 단위 누적 개수라 '약')
@@ -233,12 +234,15 @@ function heroLine() {
   const W = el.clientWidth, Ht = 128, lo = Math.min(...v), hi = Math.max(...v), X = (i) => i / (v.length - 1) * (W - 34), Y = (y) => 16 + (hi - y) / (hi - lo || 1) * (Ht - 90), p = v.map((y, i) => X(i).toFixed(1) + ' ' + Y(y).toFixed(1)).join('L'), e = Y(v.at(-1));
   el.innerHTML = `<svg width="${W}" height="${Ht}" style="display:block;overflow:visible"><path d="M0 ${Y(v[0])}L${p}L${W} ${e}V${Ht}H0Z" fill="#fff" opacity=".14"/><path d="M${p}" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><circle cx="${W - 34}" cy="${e}" r="8" fill="var(--pop)" stroke="#141414" stroke-width="3"/><text x="${W - 52}" y="${e + 42}" text-anchor="end" fill="#fff" class="l">${v.length >= 53 ? '1년' : `${v.length - 1}주`} 새 ${pc(v.at(-1) / 100 - 1, 1)}%</text></svg>`;
 }
-// 한 건뿐인 달의 값이 앞뒤 여섯 달 다른 거래(3건 이상)의 가운데 값과 25% 넘게 다르면 선에서만 뺀다. 점은 그대로 보인다
+// 앞뒤 여섯 달의 다른 거래(3건 이상) 가운데 값과 25% 넘게 다른 거래. 선과 'n년 새'에서만 빼고 점은 그대로 보인다
 const HALF = 183 * 864e5;
-function lone(t, all) {
-  if (all.some((q) => q !== t && q.date.slice(0, 7) === t.date.slice(0, 7))) return false;
-  const near = all.filter((q) => q !== t && Math.abs(q.at - t.at) <= HALF).map((q) => q.price);
-  return near.length >= 3 && Math.abs(t.price / mid(near) - 1) > .25;
+function strays(all) {
+  const L = [...all].sort((p, q) => p.at - q.at), out = new Set(); let i = 0, j = 0;
+  for (const t of L) {
+    while (L[i].at < t.at - HALF) i++; while (j < L.length && L[j].at <= t.at + HALF) j++;
+    const near = L.slice(i, j).filter((q) => q !== t).map((q) => q.price); if (near.length >= 3 && Math.abs(t.price / mid(near) - 1) > .25) out.add(t);
+  }
+  return out;
 }
 // 단지 화면: 실거래 점 + 달마다 가운데 값 선 + 오른쪽에 지금 호가(최저 기준, 가운데 값은 작게)
 function dots(x) {
@@ -252,8 +256,8 @@ function dots(x) {
   const x0 = long && T.length ? Math.max(from, Math.min(...T.map((t) => t.at))) : from;   // 5년·10년: 자료가 짧으면 첫 거래부터
   const lo = Math.min(...all), hi = Math.max(...all), st = [5e3, 1e4, 2e4, 5e4, 1e5].find((s) => (hi - lo) / s <= 4) || 2e5, a = Math.floor(lo / st) * st, b = Math.max(a + st, Math.ceil(hi / st) * st);
   const X = (t) => 42 + (Math.min(t, end) - x0) / (end - x0) * (W - 42 - R), two = ask && med > x.min, pad = two ? 38 : ask ? 24 : 12, Y = (v) => pad + (b - v) / (b - a) * (Ht - (ask ? 46 : 30) - pad);
-  const months = Object.values(T.filter((t) => !lone(t, F)).reduce((o, t) => ((o[t.date.slice(0, 7)] ||= []).push(t), o), {})).map((q) => [mid(q.map((t) => t.at)), mid(q.map((t) => t.price))]).sort((p, q) => p[0] - q[0]);
-  const A = T.filter((t) => t.at < from + near).map((t) => t.price), Z = T.filter((t) => t.at > end - near).map((t) => t.price), ch = A.length > 1 && Z.length > 1 ? mid(Z) / mid(A) - 1 : null;   // 처음 석 달과 마지막 석 달의 가운데 값
+  const off = strays(F), K = T.filter((t) => !off.has(t)), months = Object.values(K.reduce((o, t) => ((o[t.date.slice(0, 7)] ||= []).push(t), o), {})).map((q) => [mid(q.map((t) => t.at)), mid(q.map((t) => t.price))]).sort((p, q) => p[0] - q[0]);
+  const A = K.filter((t) => t.at < from + near).map((t) => t.price), Z = K.filter((t) => t.at > end - near).map((t) => t.price), ch = A.length > 1 && Z.length > 1 ? mid(Z) / mid(A) - 1 : null;   // 처음 석 달과 마지막 석 달의 가운데 값
   $('#tc').innerHTML = ch == null ? '' : `${S.yr}년 새 <b class="j ${cl(ch)}">${pc(ch, 1)}%</b>`;
   let g = ''; for (let v = a; v <= b; v += st) g += `<line x1="42" x2="${W}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--line)"/><text x="0" y="${Y(v) + 4}">${v / 1e4}억</text>`;
   const newest = T.reduce((m, t, i) => (m < 0 || t.at > T[m].at ? i : m), -1), t = T[S.dot] || T[newest];
@@ -395,8 +399,8 @@ ${S.smap ? '<div id="wm"></div>' : `<div class="hr mid" style="margin-top:14px">
     if (!need(x, () => loadDetail(S.x))) { const q = xOf(S.x); return bar(q?.n || '') + `<div class="hero pb"><p class="k">&nbsp;</p><h1 class="t33">불러오는<br>중이에요</h1></div><div class="sheet"><div class="grab"></div>${wait('key')}</div>`; }
     const k = x.k, m = S.m, B = budget(x), n = inBudget(x, B), y = hasMoney() && x.min != null ? buy(m, x.min, x.m2, dealt(x)) : null, T = x.t.slice().reverse(), last = x.l, was = !x.l && x.o, v = versus(x), sim = D.sim.get(k);
     const fact = [`${gu(x.r)} ${x.dg}`, yr(x), x.hh && `${x.hh.toLocaleString()}세대`].filter(Boolean).join(' · ');
-    return bar(x.n, star(k)) + `<div class="hero pb"><p class="k">${esc(fact)}</p>${x.as.length > 1 ? `<div class="ars" id="as">${x.as.map(([a, py, n]) => `<button data-k="${x.z}|${a}" class="${a === x.a ? 'on' : ''}">${n ? '' : x.op ? '옛 집 ' : ''}${size(a, py)}</button>`).join('')}</div>` : ''}<div class="hr" style="margin-top:14px"><div><p class="lab">${x.min != null ? '가장 싼 매물' : last ? '지금은 매물 없음' : '매물 없음'}${x.as.length > 1 || !(x.cnt || x.min != null || x.t.length || last || x.o) ? '' : ` · ${sz({ ...x, py: x.as[0]?.[1] })}`}</p>${x.min != null || last ? `<div class="big ${lg(x.min ?? last.price)}" style="margin-top:8px">${e2(x.min ?? last.price)}<small>억</small></div>` : ''}${x.min == null && last ? `<p class="k" style="margin-top:6px">${dot(last.date)} 최근 거래</p>` : from(x) ? `<p class="k" style="margin-top:6px">${from(x)}</p>` : ''}</div>${face('key', 118)}</div></div>
-<div class="sheet"><div class="grab"></div><div class="t3"><div class="tile">${was ? '옛 집 거래' : '최근 거래'}${((t) => `<b class="${t ? lg(t.price) : ''}">${t ? e2(t.price) + '억' : '–'}</b>${t ? `${dot(t.date)}${t.floor != null ? ` · ${t.floor}층` : ''}` : '거래 없음'}`)(last || was)}${x.tr != null ? `<small>석 달 가운데 ${ek(x.tr)}억</small>` : ''}</div><div class="tile">지금 호가<b class="${lg(x.min)}">${x.min != null ? e2(x.min) + '억' : '–'}</b>${x.src ? `${from(x)}<small>직방 ${x.zmin != null ? `${e2(x.zmin)}억 · ${x.cnt}개` : '매물 없음'}${x.run ? ` · ${mday(x.run)}` : ''}</small>` : `매물 ${x.cnt}개${x.min != null && x.med > x.min ? `<small>가운데 ${ek(x.med)}억</small>` : ''}${x.run ? `<small>${mday(x.run)} 직방</small>` : ''}${x.alt ? `<small>${esc(x.alt.source)} ${e2(x.alt.price)}억 · ${mday(x.alt.date)}</small>` : ''}`}</div><div class="tile">${v ? v.k : x.tr == null && last ? '최근' : '석 달'} 거래보다<b class="${cl(v?.r)}">${v ? pc(v.r, 1) + '%' : '–'}</b>${!v ? (x.min == null ? '매물 없음' : '거래 없음') : `${won2(Math.abs(x.min - v.p))} ${x.min >= v.p ? '높음' : '낮음'}${v.d ? `<small>${dot(v.d)}</small>` : ''}`}</div></div>
+    return bar(x.n, star(k)) + `<div class="hero pb"><p class="k">${esc(fact)}</p>${x.as.length > 1 ? `<div class="ars" id="as">${x.as.map(([a, py, n]) => `<button data-k="${x.z}|${a}" class="${a === x.a ? 'on' : ''}">${n ? '' : x.op ? '옛 집 ' : ''}${size(a, py)}</button>`).join('')}</div>` : ''}<div class="hr" style="margin-top:14px"><div><p class="lab">${x.min != null ? '가장 싼 매물' : unseen(x) ? '매물 확인 전' : last ? '지금은 매물 없음' : '매물 없음'}${x.as.length > 1 || !(x.cnt || x.min != null || x.t.length || last || x.o) ? '' : ` · ${sz({ ...x, py: x.as[0]?.[1] })}`}</p>${x.min != null || last ? `<div class="big ${lg(x.min ?? last.price)}" style="margin-top:8px">${e2(x.min ?? last.price)}<small>억</small></div>` : ''}${x.min == null && last ? `<p class="k" style="margin-top:6px">${dot(last.date)} 최근 거래</p>` : from(x) ? `<p class="k" style="margin-top:6px">${from(x)}</p>` : ''}</div>${face('key', 118)}</div></div>
+<div class="sheet"><div class="grab"></div><div class="t3"><div class="tile">${was ? '옛 집 거래' : '최근 거래'}${((t) => `<b class="${t ? lg(t.price) : ''}">${t ? e2(t.price) + '억' : '–'}</b>${t ? `${dot(t.date)}${t.floor != null ? ` · ${t.floor}층` : ''}` : '거래 없음'}`)(last || was)}${x.tr != null ? `<small>석 달 가운데 ${ek(x.tr)}억</small>` : ''}</div><div class="tile">지금 호가<b class="${lg(x.min)}">${x.min != null ? e2(x.min) + '억' : '–'}</b>${x.src ? `${from(x)}<small>직방 ${x.zmin != null ? `${e2(x.zmin)}억 · ${x.cnt}개` : unseen({ ...x, min: null }) ? '확인 전' : '매물 없음'}${x.run ? ` · ${mday(x.run)}` : ''}</small>` : `${unseen(x) ? '확인 전' : `매물 ${x.cnt}개`}${x.min != null && x.med > x.min ? `<small>가운데 ${ek(x.med)}억</small>` : ''}${x.run ? `<small>${mday(x.run)} 직방</small>` : ''}${x.alt ? `<small>${esc(x.alt.source)} ${e2(x.alt.price)}억 · ${mday(x.alt.date)}</small>` : ''}`}</div><div class="tile">${v ? v.k : x.tr == null && last ? '최근' : '석 달'} 거래보다<b class="${cl(v?.r)}">${v ? pc(v.r, 1) + '%' : '–'}</b>${!v ? (x.min == null ? (unseen(x) ? '확인 전' : '매물 없음') : '거래 없음') : `${won2(Math.abs(x.min - v.p))} ${x.min >= v.p ? '높음' : '낮음'}${v.d ? `<small>${dot(v.d)}</small>` : ''}`}</div></div>
 ${x.min == null ? '' : y ? `<h3>이 집을 사면 <small>예산 안 매물 ${n ? `${x.asks ? '' : '약 '}${n}개` : '0개'}</small></h3><p class="lim">주담대 한도 <b>${ek(y.max)}억</b>${dealt(x) == null ? '' : ` · ${x.tr != null ? '석 달 가운데 ' + ek(x.tr) : '최근 거래 ' + e2(dealt(x))}억`}</p><button class="buy" data-t="money"><span>주담대<b>${ek(y.L)}억</b></span><span>매달<b>${Math.round(y.mo).toLocaleString()}만</b></span><span>${y.s > 0 ? '더 필요한 돈' : y.s < 0 ? '남는 돈' : '세금·중개비'}<b>${won(y.s ? Math.abs(y.s) : cost(x.min, firstMax(m), x.m2))}</b></span></button>` : '<h3>이 집을 사면</h3><button class="btn" data-t="money" style="margin-top:0">내 돈 넣어 보기</button>'}
 <div class="hr mid" style="margin:28px 0 8px"><div><h3 style="margin:0">${x.old ? '옛 집 거래 추이' : '실거래가 추이'}</h3><span class="sub" id="tc"></span></div>${seg('yr', [[1, '1년'], [2, '2년'], [5, '5년'], [10, '10년']], S.yr)}</div><div class="fig" id="dc" style="height:230px"></div><div class="dcap" id="dt" hidden></div>
 ${T.length ? `<h3>${x.old ? '옛 집 거래' : '최근 실거래'}</h3>` : ''}<div>${T.slice(0, S.more ? 30 : 3).map((t) => `<div class="ln"><span class="sub">${dot(t.date)}${t.floor != null ? ` · ${t.floor}층` : ''}${t.direct ? ' <span class="tag">직거래</span>' : ''}${t.old && !x.old ? ' <span class="tag">옛 집</span>' : ''}</span><b class="j t19">${e2(t.price)}억</b></div>`).join('')}</div>${T.length > 3 ? `<button class="btn s" id="mr">${S.more ? '접기' : '거래 더 보기'}</button>` : ''}
@@ -697,6 +701,15 @@ if (PUB) window.addEventListener('mac', async (e) => {
   await loadStars().catch(() => {}); jobs.starsOk = true; kmap.refresh();
   document.querySelectorAll('[data-st]').forEach((b) => { const v = D.starId.has(b.dataset.st); b.classList.toggle('on', v); b.setAttribute('aria-pressed', v); });
   if (S.tab === 'star') draw(1);
+});
+
+// 앱을 켜 둔 채 돌아왔을 때(홈 화면 앱은 며칠씩 그대로다): 30분 넘게 나가 있었고 그사이 새 자료가 나왔으면 다시 연다
+let left = 0;
+document.addEventListener('visibilitychange', async () => {
+  if (document.hidden) { left = Date.now(); return; }
+  if (!left || Date.now() - left < 30 * 6e4 || !D.home) return;
+  const fresh = await (PUB ? fetch('data.json', { cache: 'no-cache' }).then((r) => r.json()).then((d) => '?v=' + encodeURIComponent(d.generatedAt) !== VER) : get('/api/freshness').then((d) => d.steps?.at !== D.steps?.at)).catch(() => false);
+  if (fresh && !document.hidden && !popOpen()) location.reload();
 });
 
 // ---------- 시작 ----------
