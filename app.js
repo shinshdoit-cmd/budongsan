@@ -233,6 +233,13 @@ function heroLine() {
   const W = el.clientWidth, Ht = 128, lo = Math.min(...v), hi = Math.max(...v), X = (i) => i / (v.length - 1) * (W - 34), Y = (y) => 16 + (hi - y) / (hi - lo || 1) * (Ht - 90), p = v.map((y, i) => X(i).toFixed(1) + ' ' + Y(y).toFixed(1)).join('L'), e = Y(v.at(-1));
   el.innerHTML = `<svg width="${W}" height="${Ht}" style="display:block;overflow:visible"><path d="M0 ${Y(v[0])}L${p}L${W} ${e}V${Ht}H0Z" fill="#fff" opacity=".14"/><path d="M${p}" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><circle cx="${W - 34}" cy="${e}" r="8" fill="var(--pop)" stroke="#141414" stroke-width="3"/><text x="${W - 52}" y="${e + 42}" text-anchor="end" fill="#fff" class="l">${v.length >= 53 ? '1년' : `${v.length - 1}주`} 새 ${pc(v.at(-1) / 100 - 1, 1)}%</text></svg>`;
 }
+// 한 건뿐인 달의 값이 앞뒤 여섯 달 다른 거래(3건 이상)의 가운데 값과 25% 넘게 다르면 선에서만 뺀다. 점은 그대로 보인다
+const HALF = 183 * 864e5;
+function lone(t, all) {
+  if (all.some((q) => q !== t && q.date.slice(0, 7) === t.date.slice(0, 7))) return false;
+  const near = all.filter((q) => q !== t && Math.abs(q.at - t.at) <= HALF).map((q) => q.price);
+  return near.length >= 3 && Math.abs(t.price / mid(near) - 1) > .25;
+}
 // 단지 화면: 실거래 점 + 달마다 가운데 값 선 + 오른쪽에 지금 호가(최저 기준, 가운데 값은 작게)
 function dots(x) {
   const el = $('#dc'); if (!el) return;
@@ -240,18 +247,21 @@ function dots(x) {
   if (long && !D.old.has(x.z)) {   // 옛 거래를 받은 뒤 그린다. 못 받으면 2년으로
     loadOld(x.z).then(() => { if (D.det.get(S.x) === x) dots(x); }, () => { if (D.det.get(S.x) === x && S.yr > 2) { S.yr = 2; draw(1); toast('지금은 불러올 수 없어요'); } }); return;
   }
-  const T = [...(long && D.old.get(x.z)[x.a] || []), ...x.t].filter((t) => !t.direct && (!t.old || x.old)).map((t) => ({ at: Date.parse(t.date), ...t })).filter((t) => t.at >= from), all = [...T.map((t) => t.price), ...(ask ? [x.min, med] : [])];
+  const F = [...(long && D.old.get(x.z)[x.a] || []), ...x.t].filter((t) => !t.direct && (!t.old || x.old)).map((t) => ({ at: Date.parse(t.date), ...t })), T = F.filter((t) => t.at >= from), all = [...T.map((t) => t.price), ...(ask ? [x.min, med] : [])];
   if (!all.length) { el.innerHTML = '<p class="empty">이 기간에는 거래가 없어요</p>'; $('#tc').textContent = ''; $('#dt').hidden = true; return; }
   const x0 = long && T.length ? Math.max(from, Math.min(...T.map((t) => t.at))) : from;   // 5년·10년: 자료가 짧으면 첫 거래부터
   const lo = Math.min(...all), hi = Math.max(...all), st = [5e3, 1e4, 2e4, 5e4, 1e5].find((s) => (hi - lo) / s <= 4) || 2e5, a = Math.floor(lo / st) * st, b = Math.max(a + st, Math.ceil(hi / st) * st);
-  const X = (t) => 42 + (Math.min(t, end) - x0) / (end - x0) * (W - 42 - R), pad = ask ? 24 : 12, Y = (v) => pad + (b - v) / (b - a) * (Ht - (ask ? 46 : 30) - pad);
-  const months = Object.values(T.reduce((o, t) => ((o[t.date.slice(0, 7)] ||= []).push(t), o), {})).map((q) => [mid(q.map((t) => t.at)), mid(q.map((t) => t.price))]).sort((p, q) => p[0] - q[0]);
+  const X = (t) => 42 + (Math.min(t, end) - x0) / (end - x0) * (W - 42 - R), two = ask && med > x.min, pad = two ? 38 : ask ? 24 : 12, Y = (v) => pad + (b - v) / (b - a) * (Ht - (ask ? 46 : 30) - pad);
+  const months = Object.values(T.filter((t) => !lone(t, F)).reduce((o, t) => ((o[t.date.slice(0, 7)] ||= []).push(t), o), {})).map((q) => [mid(q.map((t) => t.at)), mid(q.map((t) => t.price))]).sort((p, q) => p[0] - q[0]);
   const A = T.filter((t) => t.at < from + near).map((t) => t.price), Z = T.filter((t) => t.at > end - near).map((t) => t.price), ch = A.length > 1 && Z.length > 1 ? mid(Z) / mid(A) - 1 : null;   // 처음 석 달과 마지막 석 달의 가운데 값
   $('#tc').innerHTML = ch == null ? '' : `${S.yr}년 새 <b class="j ${cl(ch)}">${pc(ch, 1)}%</b>`;
   let g = ''; for (let v = a; v <= b; v += st) g += `<line x1="42" x2="${W}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--line)"/><text x="0" y="${Y(v) + 4}">${v / 1e4}억</text>`;
   const newest = T.reduce((m, t, i) => (m < 0 || t.at > T[m].at ? i : m), -1), t = T[S.dot] || T[newest];
   g += T.map((q) => `<circle cx="${X(q.at)}" cy="${Y(q.price)}" ${long ? 'r="2.2" fill="var(--link)" opacity=".22"' : 'r="4.5" fill="var(--link)" opacity=".38" stroke="var(--bg)"'}/>`).join('');
-  if (months.length > 1) g += `<path d="${months.map((p, i) => { const q = X(p[0]).toFixed(1) + ' ' + Y(p[1]).toFixed(1); return !i ? 'M' + q : long && p[0] - months[i - 1][0] > 183 * 864e5 ? `M${q}L${q}` : 'L' + q; }).join('')}" fill="none" stroke="var(--link)" stroke-width="${long ? 3 : 4.5}" stroke-linecap="round" stroke-linejoin="round"/>`;
+  const P = months.map((p) => X(p[0]).toFixed(1) + ' ' + Y(p[1]).toFixed(1)), gap = (i) => long && i > 0 && months[i][0] - months[i - 1][0] > HALF;   // 여섯 달 넘게 거래가 없던 구간은 옅은 점선으로 잇는다
+  const blank = P.map((q, i) => (gap(i) ? `M${P[i - 1]}L${q}` : '')).join('');
+  if (blank) g += `<path class="gap" d="${blank}" fill="none" stroke="var(--link)" stroke-width="1.5" stroke-dasharray="5 5" opacity=".5"/>`;
+  if (months.length > 1) g += `<path class="run" d="${P.map((q, i) => (!i ? 'M' + q : gap(i) ? `M${q}L${q}` : 'L' + q)).join('')}" fill="none" stroke="var(--link)" stroke-width="${long ? 3 : 4.5}" stroke-linecap="round" stroke-linejoin="round"/>`;
   if (t) g += `<circle cx="${X(t.at)}" cy="${Y(t.price)}" r="8" fill="var(--pop)" stroke="#141414" stroke-width="3"/>`;
   if (long) {   // 해가 바뀌는 자리마다 연도(좁으면 건너뛰며)
     const Y0 = new Date(x0).getUTCFullYear() + 1, Y1 = new Date(end).getUTCFullYear(), yx = (y) => X(Date.UTC(y, 0, 1)), k = Math.ceil(34 / ((yx(Y1 + 1) - yx(Y0)) / (Y1 + 1 - Y0)));
@@ -261,7 +271,7 @@ function dots(x) {
   if (ask) {
     const low = Y(x.min), top = Math.min(Y(med), low - 8), last = months.at(-1);
     if (last) g += `<line x1="${X(last[0])}" y1="${Y(last[1])}" x2="${W - 54}" y2="${low}" stroke="var(--ask)" stroke-width="3" stroke-dasharray="2 7" stroke-linecap="round"/>`;
-    g += `<rect x="${W - 54}" y="${top}" width="44" height="${low - top}" rx="8" fill="var(--ask)" opacity=".3"/><rect x="${W - 56}" y="${low - 3}" width="48" height="6" rx="3" fill="var(--ask)"/>${med > x.min ? `<text x="${W}" y="${top - 7}" text-anchor="end">가운데 ${ek(med)}억</text>` : ''}<text x="${W - 32}" y="${low + 19}" text-anchor="middle" style="fill:var(--ask);font-weight:800">지금 호가</text><text x="${W - 32}" y="${low + 38}" text-anchor="middle" class="l">${e2(x.min)}억</text>`;
+    g += `<rect x="${W - 54}" y="${top}" width="44" height="${low - top}" rx="8" fill="var(--ask)" opacity=".3"/><rect x="${W - 56}" y="${low - 3}" width="48" height="6" rx="3" fill="var(--ask)"/>${two ? `<text x="${W - 32}" y="${top - 21}" text-anchor="middle">가운데</text><text x="${W - 32}" y="${top - 7}" text-anchor="middle">${ek(med)}억</text>` : ''}<text x="${W - 32}" y="${low + 19}" text-anchor="middle" style="fill:var(--ask);font-weight:800">지금 호가</text><text x="${W - 32}" y="${low + 38}" text-anchor="middle" class="l">${e2(x.min)}억</text>`;
   }
   el.innerHTML = `<svg viewBox="0 0 ${W} ${Ht}">${g}</svg>`;
   const dt = $('#dt'); dt.hidden = S.dot == null || !t;
@@ -385,7 +395,7 @@ ${S.smap ? '<div id="wm"></div>' : `<div class="hr mid" style="margin-top:14px">
     if (!need(x, () => loadDetail(S.x))) { const q = xOf(S.x); return bar(q?.n || '') + `<div class="hero pb"><p class="k">&nbsp;</p><h1 class="t33">불러오는<br>중이에요</h1></div><div class="sheet"><div class="grab"></div>${wait('key')}</div>`; }
     const k = x.k, m = S.m, B = budget(x), n = inBudget(x, B), y = hasMoney() && x.min != null ? buy(m, x.min, x.m2, dealt(x)) : null, T = x.t.slice().reverse(), last = x.l, was = !x.l && x.o, v = versus(x), sim = D.sim.get(k);
     const fact = [`${gu(x.r)} ${x.dg}`, yr(x), x.hh && `${x.hh.toLocaleString()}세대`].filter(Boolean).join(' · ');
-    return bar(x.n, star(k)) + `<div class="hero pb"><p class="k">${esc(fact)}</p>${x.as.length > 1 ? `<div class="ars" id="as">${x.as.map(([a, py, n]) => `<button data-k="${x.z}|${a}" class="${a === x.a ? 'on' : ''}">${n ? '' : x.op ? '옛 집 ' : ''}${size(a, py)}</button>`).join('')}</div>` : ''}<div class="hr" style="margin-top:14px"><div><p class="lab">${x.min != null ? '가장 싼 매물' : last ? '지금은 매물 없음' : '매물 없음'}${x.as.length > 1 ? '' : ` · ${sz({ ...x, py: x.as[0]?.[1] })}`}</p>${x.min != null || last ? `<div class="big ${lg(x.min ?? last.price)}" style="margin-top:8px">${e2(x.min ?? last.price)}<small>억</small></div>` : ''}${x.min == null && last ? `<p class="k" style="margin-top:6px">${dot(last.date)} 최근 거래</p>` : from(x) ? `<p class="k" style="margin-top:6px">${from(x)}</p>` : ''}</div>${face('key', 118)}</div></div>
+    return bar(x.n, star(k)) + `<div class="hero pb"><p class="k">${esc(fact)}</p>${x.as.length > 1 ? `<div class="ars" id="as">${x.as.map(([a, py, n]) => `<button data-k="${x.z}|${a}" class="${a === x.a ? 'on' : ''}">${n ? '' : x.op ? '옛 집 ' : ''}${size(a, py)}</button>`).join('')}</div>` : ''}<div class="hr" style="margin-top:14px"><div><p class="lab">${x.min != null ? '가장 싼 매물' : last ? '지금은 매물 없음' : '매물 없음'}${x.as.length > 1 || !(x.cnt || x.min != null || x.t.length || last || x.o) ? '' : ` · ${sz({ ...x, py: x.as[0]?.[1] })}`}</p>${x.min != null || last ? `<div class="big ${lg(x.min ?? last.price)}" style="margin-top:8px">${e2(x.min ?? last.price)}<small>억</small></div>` : ''}${x.min == null && last ? `<p class="k" style="margin-top:6px">${dot(last.date)} 최근 거래</p>` : from(x) ? `<p class="k" style="margin-top:6px">${from(x)}</p>` : ''}</div>${face('key', 118)}</div></div>
 <div class="sheet"><div class="grab"></div><div class="t3"><div class="tile">${was ? '옛 집 거래' : '최근 거래'}${((t) => `<b class="${t ? lg(t.price) : ''}">${t ? e2(t.price) + '억' : '–'}</b>${t ? `${dot(t.date)}${t.floor != null ? ` · ${t.floor}층` : ''}` : '거래 없음'}`)(last || was)}${x.tr != null ? `<small>석 달 가운데 ${ek(x.tr)}억</small>` : ''}</div><div class="tile">지금 호가<b class="${lg(x.min)}">${x.min != null ? e2(x.min) + '억' : '–'}</b>${x.src ? `${from(x)}<small>직방 ${x.zmin != null ? `${e2(x.zmin)}억 · ${x.cnt}개` : '매물 없음'}${x.run ? ` · ${mday(x.run)}` : ''}</small>` : `매물 ${x.cnt}개${x.min != null && x.med > x.min ? `<small>가운데 ${ek(x.med)}억</small>` : ''}${x.run ? `<small>${mday(x.run)} 직방</small>` : ''}${x.alt ? `<small>${esc(x.alt.source)} ${e2(x.alt.price)}억 · ${mday(x.alt.date)}</small>` : ''}`}</div><div class="tile">${v ? v.k : x.tr == null && last ? '최근' : '석 달'} 거래보다<b class="${cl(v?.r)}">${v ? pc(v.r, 1) + '%' : '–'}</b>${!v ? (x.min == null ? '매물 없음' : '거래 없음') : `${won2(Math.abs(x.min - v.p))} ${x.min >= v.p ? '높음' : '낮음'}${v.d ? `<small>${dot(v.d)}</small>` : ''}`}</div></div>
 ${x.min == null ? '' : y ? `<h3>이 집을 사면 <small>예산 안 매물 ${n ? `${x.asks ? '' : '약 '}${n}개` : '0개'}</small></h3><p class="lim">주담대 한도 <b>${ek(y.max)}억</b>${dealt(x) == null ? '' : ` · ${x.tr != null ? '석 달 가운데 ' + ek(x.tr) : '최근 거래 ' + e2(dealt(x))}억`}</p><button class="buy" data-t="money"><span>주담대<b>${ek(y.L)}억</b></span><span>매달<b>${Math.round(y.mo).toLocaleString()}만</b></span><span>${y.s > 0 ? '더 필요한 돈' : y.s < 0 ? '남는 돈' : '세금·중개비'}<b>${won(y.s ? Math.abs(y.s) : cost(x.min, firstMax(m), x.m2))}</b></span></button>` : '<h3>이 집을 사면</h3><button class="btn" data-t="money" style="margin-top:0">내 돈 넣어 보기</button>'}
 <div class="hr mid" style="margin:28px 0 8px"><div><h3 style="margin:0">${x.old ? '옛 집 거래 추이' : '실거래가 추이'}</h3><span class="sub" id="tc"></span></div>${seg('yr', [[1, '1년'], [2, '2년'], [5, '5년'], [10, '10년']], S.yr)}</div><div class="fig" id="dc" style="height:230px"></div><div class="dcap" id="dt" hidden></div>
@@ -535,18 +545,26 @@ async function uploadCsv() {
   const u = await get('/api/manual-unmatched').catch(() => []);
   m.textContent = `저장 ${d.saved}건 · 이미 있던 줄 ${d.duplicates}건${d.invalid.length ? ` · 형식이 다른 줄 ${d.invalid.map((x) => x.line).join(', ')}` : ''}${u.length ? ` · 못 찾은 단지 ${u.map((x) => x.complex_input).join(', ')}` : ''}`;
 }
+// 널리 쓰는 줄임말 → 모은 단지의 이름. 이름에 그대로 든 말(헬리오, 원베일리)은 없어도 찾힌다
+const NICK = { __proto__: null, 올파포: ['올림픽파크포레온'], 마래푸: ['마포래미안푸르지오'], 래대팰: ['래미안대치팰리스'], 아리팍: ['아크로리버파크'], 마프자: ['마포프레스티지자이'], 디퍼아: ['디에이치퍼스티어아이파크'], 엘리트: ['잠실엘스', '리센츠', '트리지움'] };
+const names = (v) => NICK[v.replace(/\s/g, '').replace(/^잠실(?=엘리트$)/, '')] || [v.split(/\s+/).map((w) => NICK[w]?.[0] ?? w).join(' ')];
+// 찾기에서 끝에 붙인 숫자에 맞는 평형: 전용㎡ 이름, 1㎡ 차이(85 → 84), 그다음 평. '평'을 붙이면 평으로만. 없으면 undefined
+function sized(A, { n, py }) {
+  const hit = (f) => A.filter(f).sort((p, q) => !!q.asks - !!p.asks || Math.abs(p.area - n) - Math.abs(q.area - n))[0];
+  return (!py && (hit((x) => x.area === n) || hit((x) => Math.abs(x.area - n) <= 1))) || hit((x) => x.py === n);
+}
 function find() {   // 단지 찾기: 모은 단지 전체에서. 역 이름이면 그 역 1km 안의 단지도
   pop('<input class="srch" id="q" type="search" enterkeyhint="search" autocomplete="off" placeholder="역이나 단지 이름" aria-label="단지 찾기"><div id="qr"></div><button class="btn s" data-shut>닫기</button>');
   const q = $('#q'), box = $('#qr'), api = (s) => get('/api/complex-search?v=2&' + s).catch(() => null); let t;
-  const row = (c) => {   // 84㎡에 가까운, 매물 있는 평형부터. 값은 카드·단지 화면과 같은 가장 싼 값, 매물이 없으면 마지막 실거래
-    const a = c.areas.filter((x) => x.asks || x.trades).sort((x, y) => !!y.asks - !!x.asks || Math.abs(x.area - 84) - Math.abs(y.area - 84))[0], best = a && withLow({ z: Number(c.zigbang_id), a: a.area, min: a.asks ? lowest(a.askMin, a.askMedian, a.askBins).min : null }), low = best?.src && { source: best.src, date: best.at }, ask = best?.min ?? null, t = a?.lastTrade || a?.oldTrade, p = ask ?? t?.price;
+  const row = (c, want) => {   // 84㎡에 가까운, 매물 있는 평형부터. 값은 카드·단지 화면과 같은 가장 싼 값, 매물이 없으면 마지막 실거래
+    const A = c.areas.filter((x) => x.asks || x.trades), a = (want && sized(A, want)) || A.sort((x, y) => !!y.asks - !!x.asks || Math.abs(x.area - 84) - Math.abs(y.area - 84))[0], best = a && withLow({ z: Number(c.zigbang_id), a: a.area, min: a.asks ? lowest(a.askMin, a.askMedian, a.askBins).min : null }), low = best?.src && { source: best.src, date: best.at }, ask = best?.min ?? null, t = a?.lastTrade || a?.oldTrade, p = ask ?? t?.price;
     const k = `${Number(c.zigbang_id)}|${a?.area ?? ''}`;
     return `<div class="ln fr"><button data-x="${k}"><span><b>${esc(shortName(c.name, c.dong))}</b><br><span class="sub">${esc(c.region)} ${esc(c.dong)}${a ? ` · ${sz({ op: c.opens, min: ask, a: a.area, py: a.py })}` : ''}${c.opens ? `<br>${yr({ op: c.opens })}` : ''}</span></span><span class="rt"><b class="j t19">${p ? e2(p) + '억' : ''}</b>${low ? `<br><span class="sub">${esc(low.source)} ${mday(low.date)}</span>` : p && ask == null ? `<br><span class="sub">${a.lastTrade ? '실거래' : '옛 집 거래'}</span>` : ''}</span></button>${a ? star(k) : ''}</div>`;
   };
-  const more = (el, n, total, load) => {   // 20곳씩 끝까지
+  const more = (el, n, total, load, want) => {   // 20곳씩 끝까지
     if (n >= total) return;
     const b = document.createElement('button'); b.className = 'btn s'; b.textContent = '더 보기'; el.append(b);
-    b.onclick = async () => { b.disabled = true; const r = await load(n); if (!el.isConnected) return; if (!r?.found.length) { b.disabled = false; return toast('지금은 찾을 수 없어요'); } b.insertAdjacentHTML('beforebegin', r.found.map(row).join('')); b.remove(); more(el, n + r.found.length, total, load); };
+    b.onclick = async () => { b.disabled = true; const r = await load(n); if (!el.isConnected) return; if (!r?.found.length) { b.disabled = false; return toast('지금은 찾을 수 없어요'); } b.insertAdjacentHTML('beforebegin', r.found.map((c) => row(c, want)).join('')); b.remove(); more(el, n + r.found.length, total, load, want); };
   };
   const near = async (v) => {   // 역 1km 안의 모은 단지를 가까운 순으로
     const [s] = await Promise.all([kmap.findStation(v), loadComplexes()]); if (!s) return null;
@@ -556,17 +574,22 @@ function find() {   // 단지 찾기: 모은 단지 전체에서. 역 이름이�
   };
   q.oninput = () => { clearTimeout(t); t = setTimeout(async () => {
     const v = q.value.trim(), old = () => q.value.trim() !== v || !box.isConnected; if (!v) { box.innerHTML = ''; return; }
-    const by = (n) => api(`from=${n}&q=${encodeURIComponent(v)}`), st = near(v).catch(() => null);
+    // 적은 그대로 먼저 찾고(이름에 원래 든 숫자가 먼저), 없으면 끝의 숫자를 평형으로 본다(헬리오 84, 헬리오 34평)
+    const num = v.match(/^(.*\D)(\d{2,3})\s*(㎡|평|타입)?$/), base = num?.[1].trim();
+    const pick = (s) => async (n) => { const L = names(s), R = await Promise.all(L.map((q) => api(`from=${n}&q=${encodeURIComponent(q)}`))); return L.length < 2 ? R[0] : R.every(Boolean) ? { found: R.flatMap((r) => r.found), pending: [], total: R.reduce((t, r) => t + r.found.length, 0) } : null; };
+    let by = pick(v), want = null;
+    const first = async () => { const r = await by(0); if (!r || r.found.length || r.pending?.length || !base) return r; by = pick(base); want = { n: +num[2], py: num[3] === '평' }; return by(0); };
+    const named = first(), st = near(v).then(async (s) => s || (await named, want && near(base))).catch(() => null);
     const draw = (r, s) => {
       box.innerHTML = '';
-      const part = (h, x, total, load) => { const el = document.createElement('div'); el.innerHTML = h + x.found.map(row).join(''); box.append(el); more(el, x.found.length, total, load); };
+      const part = (h, x, total, load) => { const el = document.createElement('div'); el.innerHTML = h + x.found.map((c) => row(c, want)).join(''); box.append(el); more(el, x.found.length, total, load, want); };
       if (s) part(`<h3>${esc(s.name)} <small>1km 안 ${s.total}곳</small></h3>`, s.r, s.total, s.load);
       if (r?.found.length) part(s ? `<h3>이름으로 <small>${r.total}곳</small></h3>` : '', r, r.total, by);
       box.insertAdjacentHTML('beforeend', (r?.pending || []).map((c) => `<div class="ln"><span><b>${esc(c.molit_name || c.dong)}</b><br><span class="sub">${esc(c.dong || '')}</span></span><span class="tag">자료 모으는 중</span></div>`).join(''));
       if (!box.innerHTML) box.innerHTML = `<p class="sub pad">${r ? '찾는 단지가 없어요.' : '지금은 찾을 수 없어요.'}</p>`;
     };
     // 역은 1.2초까지만 기다리고, 늦게 오면 그때 붙인다
-    const [r, s] = await Promise.all([by(0), Promise.race([st, new Promise((ok) => setTimeout(ok, 1200, 'late'))]), starsReady().catch(() => {})]); if (old()) return;
+    const [r, s] = await Promise.all([named, Promise.race([st, new Promise((ok) => setTimeout(ok, 1200, 'late'))]), starsReady().catch(() => {})]); if (old()) return;
     draw(r, s === 'late' ? null : s);
     if (s === 'late') { const x = await st; if (x && !old()) draw(r, x); }
   }, 220); };
@@ -652,7 +675,7 @@ document.addEventListener('focusout', (e) => { if (e.target.id === 'cpr') e.targ
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { shut(); kmap.closeBig(); } if (e.key === 'Enter' && e.target.matches?.('[data-big]')) bigMap(); });
 
 // 지도·출퇴근 조각이 쓰는 것
-const ctx = { sync, $, esc, ek, e2, yr, dot, gu, get, post, pop, shut, toast, store, seg, I, PUB, D, S, shortName, budget, budgetOf: (z, a) => budget(D.X?.get(`${z}|${a.area}`)), hasMoney, openX, toggleStar, loadComplexes, groupOf, minOf: (z, a) => D.X?.get(`${z}|${a.area}`)?.min ?? a.askMin, mday, lowOf: (z, a) => D.X?.get(`${z}|${a.area}`) || {}, draw: () => draw(1), face };
+const ctx = { sync, $, esc, ek, e2, yr, dot, names, gu, get, post, pop, shut, toast, store, seg, I, PUB, D, S, shortName, budget, budgetOf: (z, a) => budget(D.X?.get(`${z}|${a.area}`)), hasMoney, openX, toggleStar, loadComplexes, groupOf, minOf: (z, a) => D.X?.get(`${z}|${a.area}`)?.min ?? a.askMin, mday, lowOf: (z, a) => D.X?.get(`${z}|${a.area}`) || {}, draw: () => draw(1), face };
 kmap.start(ctx);
 
 // 공개판: 맥미니와 별을 맞춘 뒤

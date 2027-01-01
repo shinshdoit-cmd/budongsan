@@ -66,11 +66,11 @@ export async function big(items) {
   try { await load(); } catch { closeBig(); return C.toast('지금은 지도를 열 수 없어요'); }
   await new Promise(requestAnimationFrame); if (e.hidden) return;
   const map = new kakao.maps.Map(C.$('.kin', e), { center: LL(keep[0].lat, keep[0].lng), level: 5 }), b = new kakao.maps.LatLngBounds(), card = C.$('.kcard', e); let sel = -1;
-  const ovs = keep.map((x, i) => { const p = LL(x.lat, x.lng), el = pinEl(`${C.e2(x.price)}억`, x.base ? 'inb mine' : ''); b.extend(p); onTap(el, () => pick(i)); return { el, ov: new kakao.maps.CustomOverlay({ map: x.base ? map : null, position: p, content: el, yAnchor: 1.3, zIndex: x.base ? 5 : 1 }) }; });
+  const ovs = keep.map((x, i) => { const p = LL(x.lat, x.lng), el = pinEl(x.price == null ? C.esc(x.n) : `${C.e2(x.price)}억`, x.base ? 'inb mine' : ''); b.extend(p); onTap(el, () => pick(i)); return { el, ov: new kakao.maps.CustomOverlay({ map: x.base ? map : null, position: p, content: el, yAnchor: 1.3, zIndex: x.base ? 5 : 1 }) }; });
   const pick = (i, pan = true) => {
     const x = keep[i]; if (sel === i && !x.base) { closeBig(); return C.openX(x.k); }
     sel = i; ovs.forEach((o, j) => { o.el.classList.toggle('on', i === j); o.ov.setZIndex(i === j ? 10 : keep[j].base ? 5 : 1); }); if (pan) map.panTo(LL(x.lat, x.lng));
-    card.hidden = false; card.innerHTML = `<div class="hr mid"><span><span class="n">${C.esc(x.n)}</span><span class="sub">${C.esc(x.sub)}</span></span><b class="j t27">${C.e2(x.price)}억</b></div><div class="kl">${links(x.n, x.lat, x.lng)}${x.base ? '' : '<button class="chip on">단지 보기</button>'}</div>`;
+    card.hidden = false; card.innerHTML = `<div class="hr mid"><span><span class="n">${C.esc(x.n)}</span><span class="sub">${C.esc(x.sub)}</span></span><b class="j t27">${x.price == null ? '' : `${C.e2(x.price)}억`}</b></div><div class="kl">${links(x.n, x.lat, x.lng)}${x.base ? '' : '<button class="chip on">단지 보기</button>'}</div>`;
     const go = C.$('button.chip', card); if (go) go.onclick = () => { closeBig(); C.openX(x.k); };
   };
   clusters(map, 7).addMarkers(ovs.filter((o, i) => !keep[i].base).map((o) => o.ov));
@@ -209,7 +209,7 @@ async function suggest() {
   const q = w$('input').value.trim(), box = w$('.kr'), recent = C.store.get('wmRecent-v1', []);
   const show = (items) => { box.innerHTML = items.map((x) => `<button><b>${C.esc(x.name)}</b><span class="sub">${C.esc(x.sub || '')}</span></button>`).join('') || (q ? '<p class="sub pad">찾는 역이나 단지가 없어요.</p>' : ''); box.hidden = !box.innerHTML; box.querySelectorAll('button').forEach((b, i) => { b.onclick = () => jump(items[i]); }); };
   if (!q) return show(recent); if (!W.map) return;
-  const n = norm(q), cs = n ? W.data.complexes.filter((c) => norm(c.name).includes(n)).slice(0, 6).map((c) => ({ t: 'c', name: C.shortName(c.name, c.dong), sub: `${C.gu(c.region)} ${c.dong}`, zid: c.zid, lat: c.lat, lng: c.lng })) : [];
+  const n = norm(q), cs = n ? W.data.complexes.filter((c) => C.names(q).some((s) => norm(c.name).includes(norm(s)))).slice(0, 6).map((c) => ({ t: 'c', name: C.shortName(c.name, c.dong), sub: `${C.gu(c.region)} ${c.dong}`, zid: c.zid, lat: c.lat, lng: c.lng })) : [];
   const [r] = await search('keywordSearch', q.endsWith('역') ? q : q + '역', { category_group_code: 'SW8', size: 10 }); if (w$('input').value.trim() !== q) return;
   show([...r.slice(0, 5).map((p) => ({ t: 's', name: p.place_name, sub: (p.road_address_name || p.address_name || '').split(' ').slice(0, 3).join(' '), lat: +p.y, lng: +p.x })), ...cs]);
 }
