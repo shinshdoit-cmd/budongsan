@@ -116,7 +116,7 @@ const W = { box: null, map: null, data: null, ovs: [], cl: null, gray: [], view:
 const norm = (s) => String(s || '').replace(/\s|아파트|APT|[()\[\]·,.-]|단지|마을|주공|타운/gi, '').toLowerCase();
 const nums = (s) => (String(s || '').match(/\d+/g) || []).map(Number).join(',');
 const starred = (c) => c.areas.some((a) => a.watchId);
-const inB = (c) => c.areas.some((a) => { const B = a.askMin == null ? null : C.budgetOf(c.zid, a); return B != null && C.minOf(c.zid, a) <= B; });
+const inB = (c) => c.areas.some((a) => { const p = C.minOf(c.zid, a), B = p == null ? null : C.budgetOf(c.zid, a); return B != null && p <= B; });
 const w$ = (s) => C.$(s, W.box);
 const search = (f, q, o) => new Promise((ok) => new kakao.maps.services.Places()[f](q, (r, st, pg) => ok([st === kakao.maps.services.Status.OK ? r : [], pg]), o));
 
@@ -149,7 +149,7 @@ function home() {   // 시작 위치: ★가 가장 많이 모인 곳, 없으면
   return [mid('lat'), mid('lng'), P.some((p) => km(p, P[0]) > 1.2) ? 5 : 4];
 }
 function price(c) {
-  const near = (a) => a.sort((p, q) => Math.abs(p.area - 84) - Math.abs(q.area - 84))[0], a = near(c.areas.filter((x) => x.askMin != null)); if (a) return `${C.e2(C.minOf(c.zid, a))}억`;
+  const near = (a) => a.sort((p, q) => Math.abs(p.area - 84) - Math.abs(q.area - 84))[0], a = near(c.areas.filter((x) => C.minOf(c.zid, x) != null)); if (a) return `${C.e2(C.minOf(c.zid, a))}억`;
   const t = near(c.areas.filter((x) => x.tradeMedian != null || x.lastTrade)); return t ? `${t.lastTrade ? C.e2(t.lastTrade.price) : C.ek(t.tradeMedian)}억<i>실</i>` : C.esc(c.name.slice(0, 6));
 }
 function pins() {
@@ -179,7 +179,7 @@ async function select(x) {
   W.sel = x; const { c, r, p } = x, card = w$('.kcard'), name = c?.name ?? r?.name ?? p.place_name, lat = +(c?.lat ?? r?.lat ?? p.y), lng = +(c?.lng ?? r?.lng ?? p.x);
   const head = (n, s) => `<div class="hr mid"><span><span class="n">${C.esc(n)}</span><span class="sub">${C.esc(s)}</span><span class="sub" data-near></span></span><button class="ib" data-close aria-label="닫기">${C.I('x')}</button></div>`;
   const STATE = { waiting: '내일 새벽부터 찾아요', matched: '매물을 모으는 중이에요', nomatch: '매물 자료를 못 찾았어요' };
-  if (c) card.innerHTML = head(C.shortName(c.name, c.dong), `${C.gu(c.region)} ${c.dong}${c.households ? ` · ${c.households.toLocaleString()}세대` : ''}${c.opens ? ` · ${C.yr({ op: c.opens })}` : ''}`) + `<div class="kas">${c.areas.filter((a) => a.askCount || a.tradeMedian != null || a.lastTrade || a.oldTrade || a.watchId).map((a) => `<div class="ka"><button data-open="${a.area}"><b>${c.opens && a.askMin == null ? '옛 집 ' : ''}${a.area}㎡</b><span class="j">${a.askMin != null ? `${C.e2(C.minOf(c.zid, a))}억` : '–'}</span><span class="sub">${a.low ? `${C.esc(a.low.source)} ${C.mday(a.low.date)}` : a.askMin != null ? `매물 ${a.askCount}개` : '매물 없음'}</span></button><button class="star ${a.watchId ? 'on' : ''}" data-st="${c.zid}|${a.area}" aria-pressed="${!!a.watchId}" aria-label="${a.area}㎡ 관심"><svg viewBox="0 0 24 24"><path d="M12 3.2l2.7 5.5 6.1.9-4.4 4.3 1 6.1-5.4-2.9-5.4 2.9 1-6.1L3.2 9.6l6.1-.9z"/></svg></button></div>`).join('') || '<p class="sub">아직 자료가 없어요.</p>'}</div>`;
+  if (c) card.innerHTML = head(C.shortName(c.name, c.dong), `${C.gu(c.region)} ${c.dong}${c.households ? ` · ${c.households.toLocaleString()}세대` : ''}${c.opens ? ` · ${C.yr({ op: c.opens })}` : ''}`) + `<div class="kas">${c.areas.filter((a) => a.askCount || a.tradeMedian != null || a.lastTrade || a.oldTrade || a.watchId).map((a) => `<div class="ka"><button data-open="${a.area}"><b>${c.opens && C.minOf(c.zid, a) == null ? '옛 집 ' : ''}${a.area}㎡</b><span class="j">${C.minOf(c.zid, a) != null ? `${C.e2(C.minOf(c.zid, a))}억` : '–'}</span><span class="sub">${C.lowOf(c.zid, a).src ? `${C.esc(C.lowOf(c.zid, a).src)} ${C.mday(C.lowOf(c.zid, a).at)}` : a.askMin != null ? `매물 ${a.askCount}개` : '매물 없음'}</span></button><button class="star ${a.watchId ? 'on' : ''}" data-st="${c.zid}|${a.area}" aria-pressed="${!!a.watchId}" aria-label="${a.area}㎡ 관심"><svg viewBox="0 0 24 24"><path d="M12 3.2l2.7 5.5 6.1.9-4.4 4.3 1 6.1-5.4-2.9-5.4 2.9 1-6.1L3.2 9.6l6.1-.9z"/></svg></button></div>`).join('') || '<p class="sub">아직 자료가 없어요.</p>'}</div>`;
   else if (r) card.innerHTML = head(name, r.address || r.region || '') + `<p class="tag">${STATE[r.state] || ''}</p><button class="btn s" data-del>관심에서 빼기</button>`;
   else card.innerHTML = head(name, p.road_address_name || p.address_name) + '<button class="btn" data-ask>관심에 넣기</button>';
   card.hidden = false; C.$('[data-close]', card).onclick = close;
