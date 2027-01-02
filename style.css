@@ -103,7 +103,7 @@ a{color:inherit}.lk{color:var(--link)}.ink{color:var(--ink)}.rt{text-align:right
 .lim{margin:-2px 0 10px;color:var(--sub);font-size:14px}.lim b{color:var(--ink)}
 .fm{height:min(40vh,360px);margin-top:10px}#fz button{padding:0 13px}#fz{margin-top:10px}.cc.pick{outline:3px solid #FFC91F}.cc .way:empty{display:none}
 #fl h3{white-space:nowrap}#fl .cc b{white-space:nowrap}@media(max-width:374px){#fo button{padding:0 11px}}
-.mac{display:block;min-height:44px;margin:10px auto 0;padding:0 18px;border-radius:22px;background:var(--soft);color:var(--sub);font-size:15px;font-weight:700}.pop .mt{margin:24px 0 0;font-size:22px}
+.unsent{display:block;min-height:40px;margin:14px 0 0;padding:0 16px;border-radius:20px;background:#FFC91F;color:#141414;font-size:15px;font-weight:800}.unsent[hidden]{display:none}.mac{display:block;min-height:44px;margin:10px auto 0;padding:0 18px;border-radius:22px;background:var(--soft);color:var(--sub);font-size:15px;font-weight:700}.pop .mt{margin:24px 0 0;font-size:22px}
 /* 둘째 자리까지 있는 긴 값 */
 .sq b.lg{font-size:22px}.sq b.lg small{font-size:13px}.tile b.lg{font-size:22px}.hero .big.lg{font-size:58px}.hero .big.lg small{font-size:26px}
 @media(max-width:374px){.t3 .tile b.lg{font-size:17px;line-height:1.42}.hero .big.lg{font-size:44px}.hero .big.lg small{font-size:22px}}
